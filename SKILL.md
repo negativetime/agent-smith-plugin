@@ -397,7 +397,12 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
 - **doc-format has NO LOCAL route as of 2026-09-22** — its only two qualified models
   (gemma4:26b 08-16, qwen3-coder:30b 09-22) are both removed and the one remaining local
   text model is the blocked one. It was dropped from `DEFAULT_LOCAL_FOR_TAG`.
-- **doc-format now routes to z.ai `glm-5.3` (`DEFAULT_PAID_FOR_TAG`, 2026-09-22).** Gated
+- **doc-format routes to z.ai `glm-5.4` at `reasoning_effort` low (2026-11-27).** Gym-gated
+  first: `zai-glm-5.4-low` 12/12 on the three doc tasks at `--repeat 4`, median 10 s, bloat
+  1.25x. Its ledger record starts at zero, so grade every run with proof until it earns a
+  tier. long-digest stays on `glm-5.3` low: 5.4 silently completed truncated identifiers
+  in a manual digest (graded bad). The 5.3 history below is kept for the record.
+- **(history) doc-format routed to z.ai `glm-5.3` (`DEFAULT_PAID_FOR_TAG`, 2026-09-22).** Gated
   before adding, per this file's own rule: **28/28** across `doc_fidelity_html`,
   `doc_fidelity_html_long` and `doc_shell_verbatim`, including **10/10 on the long task**
   that catches gpt-oss:20b (13/16) and sinks nemotron-3.5-lightning-30b (0/4).

@@ -165,7 +165,8 @@ every draft unit can be present in a page that also made things up.
 **temp 0 is necessary but NOT sufficient — and as of 2026-09-22 there is NO local route left
 for this playbook.** Both models that passed it have been removed (gemma4:26b 08-16,
 qwen3-coder:30b 09-22), and the one remaining local text model is the one measured to FAIL it.
-**The route is now z.ai `glm-5.3`** (bare `--tag doc-format` goes there automatically): gym-gated
+**The route is z.ai `glm-5.4` at reasoning_effort low since 2026-11-27** (bare `--tag doc-format`
+goes there automatically; gym 12/12, see SKILL.md). Before that it was z.ai `glm-5.3`: gym-gated
 2026-09-22 at 28/28 across the doc suite, 10/10 on `doc_fidelity_html_long` — this exact task,
 the one gpt-oss:20b fails 3 times in 16. Cloud `pro` is the fallback. Do NOT substitute
 gpt-oss:20b because it is what is installed locally — that is the exact failure below.

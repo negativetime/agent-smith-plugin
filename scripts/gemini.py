@@ -161,7 +161,15 @@ DEFAULT_PAID_FOR_TAG = {
     # warning. bloat_ratio is output-vs-reference LENGTH, not evidence of invention, but the
     # standing rule still applies: diff proper nouns and figures against the draft before
     # shipping. Revert to gemini-pro on the first bad verdict.
-    "doc-format":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+    # 2026-11-27 -> glm-5.4 at reasoning_effort low (5.4 appeared on the Coding Plan catalog,
+    # 1.5x 5.3's weekly quota, 128K max output). Gated first: agent-gym zai-glm-5.4-low
+    # 12/12 across doc_fidelity_html, doc_fidelity_html_long and doc_shell_verbatim at
+    # --repeat 4, median 10 s, bloat 1.25x (5.3 1.49x, gemini-pro 1.32x). On the 14 KB spec
+    # 5.3 ran EMPTY on at max: 5.4 low kept every draft word, CSS byte-identical, where 5.3
+    # low reshaped one sentence. NOT moved: long-digest (no gym task; on a 115 KB manual
+    # chapter 5.4 silently completed 9 identifiers the extracted text truncates, graded bad)
+    # and the other glm-5.3 tags, which are gated on 5.3 only.
+    "doc-format":  {"model": "glm-5.4", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
                     "reasoning_effort": "low"},
 }
 

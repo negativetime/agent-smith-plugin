@@ -191,6 +191,9 @@ try:
             led = os.path.join(d, "usage.jsonl")
             rec = json.loads(open(led).readline()) if os.path.exists(led) else {}
         got = sent[-1].get("reasoning_effort") if sent else "<no request>"
+        check(not sent or sent[-1].get("model") == gemini.DEFAULT_PAID_FOR_TAG[tag]["model"],
+              f"main() --tag {tag} -> asked for the route's model "
+              f"{gemini.DEFAULT_PAID_FOR_TAG[tag]['model']!r}")
         check(got == want and rec.get("think") == want,
               f"main() --tag {tag} -> sent reasoning_effort={got!r}, ledger think={rec.get('think')!r}")
 finally:
