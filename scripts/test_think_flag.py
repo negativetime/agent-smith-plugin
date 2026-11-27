@@ -137,4 +137,77 @@ src = open(os.path.join(_HERE, "gemini.py"), encoding="utf-8").read()
 check(src.count("think=_think_value(args.think)") == 2,
       "both call_ollama call sites (one-shot + batch/consensus) forward --think")
 
+# 10-14. z.ai: --think low|high|max is sent as `reasoning_effort` (added 2026-11-27). z.ai's
+#        default is max, and at max GLM-5.3 spent all 32000 tokens on hidden reasoning and
+#        returned EMPTY on 3 of 4 runs from 11-16 to 11-27.
+ZAI_ANSWER = {"model": "glm-5.3", "choices": [{"message": {"content": "PONG"},
+                                                "finish_reason": "stop"}]}
+try:
+    for effort, present in ((None, False), ("low", True), ("high", True)):
+        sent = _capture(ZAI_ANSWER)
+        with contextlib.redirect_stderr(io.StringIO()):
+            out = gemini.call_openai_compat("hi", None, None, "glm-5.3", 100, "zai-coding",
+                                            reasoning_effort=effort)
+        body = sent[-1]
+        ok = ("reasoning_effort" in body) == present and body.get("reasoning_effort") == effort
+        check(ok and out == "PONG",
+              f"call_openai_compat zai-coding effort={effort!r} -> body has "
+              f"reasoning_effort={body.get('reasoning_effort', '<absent>')!r}")
+
+    # 11. a non-z.ai host, or a level z.ai does not take, is refused before sending
+    for base, effort in (("groq", "low"), ("zai-coding", "medium")):
+        sent = _capture(ZAI_ANSWER)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                gemini.call_openai_compat("hi", None, None, "m", 100, base,
+                                          reasoning_effort=effort)
+            code = None
+        except SystemExit as e:
+            code = e.code
+        check(code == 2 and not sent, f"call_openai_compat {base} effort={effort!r} -> exit {code}")
+
+    # 12. a tag route that carries reasoning_effort sends it on a real main() run
+    import tempfile
+    for tag in ("doc-format", "long-digest"):
+        want = gemini.DEFAULT_PAID_FOR_TAG[tag].get("reasoning_effort")
+        check(want in gemini.ZAI_EFFORTS, f"--tag {tag} route carries reasoning_effort={want!r}")
+        sent = _capture(ZAI_ANSWER)
+        with tempfile.TemporaryDirectory() as d:
+            saved = (sys.argv, sys.stdin, os.environ.get("SMITH_LEDGER"))
+            os.environ["SMITH_LEDGER"] = os.path.join(d, "usage.jsonl")
+            sys.argv, sys.stdin = ["gemini.py", "--tag", tag, "hi"], io.StringIO("")
+            try:
+                with contextlib.redirect_stderr(io.StringIO()), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    gemini.main()
+            except SystemExit:
+                pass
+            finally:
+                sys.argv, sys.stdin = saved[0], saved[1]
+                if saved[2] is None:
+                    os.environ.pop("SMITH_LEDGER", None)
+                else:
+                    os.environ["SMITH_LEDGER"] = saved[2]
+            led = os.path.join(d, "usage.jsonl")
+            rec = json.loads(open(led).readline()) if os.path.exists(led) else {}
+        got = sent[-1].get("reasoning_effort") if sent else "<no request>"
+        check(got == want and rec.get("think") == want,
+              f"main() --tag {tag} -> sent reasoning_effort={got!r}, ledger think={rec.get('think')!r}")
+finally:
+    urllib.request.urlopen = _real_urlopen
+
+# 13. CLI: on z.ai, on/off/medium are refused (GLM-5.3 thinking is forced); elsewhere on the
+#     openai backend --think is refused outright. All before any network call.
+for base, think in (("zai-coding", "off"), ("zai-coding", "medium"), ("groq", "low")):
+    r = subprocess.run([sys.executable, "-B", os.path.join(_HERE, "gemini.py"), "--backend",
+                        "openai", "--base-url", base, "--model", "glm-5.3", "--think", think,
+                        "--tag", "smoke", "x"],
+                       capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
+    check(r.returncode == 2 and "--think" in r.stderr,
+          f"gemini.py --base-url {base} --think {think} -> exit {r.returncode}")
+
+# 14. both openai call sites (one-shot + batch) forward it
+check(src.count("reasoning_effort=_zai_effort(args)") == 2,
+      "both call_openai_compat call sites (one-shot + batch) forward --think as reasoning_effort")
+
 sys.exit(0 if all_pass else 1)

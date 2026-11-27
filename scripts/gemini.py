@@ -137,7 +137,15 @@ DEFAULT_LOCAL_FOR_TAG = {
 _ZAI_CODING = "https://api.z.ai/api/coding/paas/v4"
 DEFAULT_PAID_FOR_TAG = {
     "code-draft":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
-    "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+    # reasoning_effort "low" on long-digest and doc-format ADDED 2026-11-27. z.ai's default is
+    # max, and gemini.py never sent the field, so every run thought at max: 3 of 4 runs from
+    # 11-16 to 11-27 returned EMPTY with all 32000 tokens on hidden reasoning (long-digest on
+    # a 115 KB manual chapter, doc-format on a 14 KB markdown spec). Replaying that
+    # doc-format input the same day: low = finish stop, 17.3 KB answer, 0 reasoning tokens,
+    # 34 s; high = finish length, EMPTY, 31998 reasoning tokens, 512 s. code-draft keeps
+    # z.ai's max: 09-05 measured it 3 of 3 at 32000 and it is the shape reasoning helps.
+    "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},
     "translate":   {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
     "copy-draft":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
     # doc-format ADDED 2026-09-22, replacing the local route that died with qwen3-coder:30b.
@@ -153,7 +161,8 @@ DEFAULT_PAID_FOR_TAG = {
     # warning. bloat_ratio is output-vs-reference LENGTH, not evidence of invention, but the
     # standing rule still applies: diff proper nouns and figures against the draft before
     # shipping. Revert to gemini-pro on the first bad verdict.
-    "doc-format":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+    "doc-format":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},
 }
 
 # --- SoundCheck egress guard (2026-09-05) ---------------------------------------
@@ -307,7 +316,8 @@ def _batch_generate(args, prompt, system, temperature, model, images):
     """
     if args.backend == "openai":
         return call_openai_compat(prompt, system, temperature, model,
-                                  args.max_tokens, args.base_url)
+                                  args.max_tokens, args.base_url,
+                                  reasoning_effort=_zai_effort(args))
     return call_ollama(prompt, system, temperature, model, args.max_tokens, images,
                        think=_think_value(args.think))
 
@@ -656,6 +666,28 @@ def _think_value(choice):
     if choice is None:
         return None
     return {"on": True, "off": False}.get(choice, choice)
+
+
+# --think on z.ai -> the `reasoning_effort` request field (2026-11-27). Docs-verified that day
+# (docs.z.ai/api-reference/llm/chat-completion): "Default is `max` ... For the GLM-5.3
+# GLM-5.3-FLASH model, only the low / high / max levels are supported", and GLM-5.3 "uses
+# forced thinking and cannot be disabled" (guides/capabilities/thinking-mode), so on/off and
+# medium have no z.ai meaning and are refused, not sent. Until this date nothing sent the
+# field, so every z.ai call ran at max: 3 of 4 z.ai GLM runs from 11-16 to 11-27 came back
+# EMPTY with all 32000 tokens spent on hidden reasoning.
+ZAI_EFFORTS = ("low", "high", "max")
+
+
+def _is_zai_base(base):
+    base = base or os.environ.get("OPENAI_BASE_URL") or ""
+    return base in ("zai", "zai-coding") or "z.ai" in base or "bigmodel.cn" in base
+
+
+def _zai_effort(args):
+    """The reasoning_effort to send for this run, or None to send nothing."""
+    if args.backend == "openai" and args.think and _is_zai_base(args.base_url):
+        return args.think
+    return None
 
 
 def _temp0_loop_warning(backend, model, consensus, temperature, think):
@@ -1380,7 +1412,7 @@ def _ledger(rec, output=None, raw_output=None):
 
 
 def call_openai_compat(prompt, system, temperature, model, max_tokens, base_url,
-                       search=False):
+                       search=False, reasoning_effort=None):
     """Any OpenAI-compatible /chat/completions endpoint: Groq, Cerebras, OpenRouter,
     GitHub Models, xAI — or local servers (ollama's /v1, mlx_lm server, LM Studio).
     Auth = Bearer OPENAI_API_KEY if set (local servers usually need none).
@@ -1425,6 +1457,14 @@ def call_openai_compat(prompt, system, temperature, model, max_tokens, base_url,
         body["temperature"] = temperature
     if max_tokens is not None:
         body["max_tokens"] = max_tokens
+    if reasoning_effort is not None:
+        # z.ai's field (see ZAI_EFFORTS). Other OpenAI-compatible hosts spell reasoning
+        # control differently, so refuse rather than send a field they may silently drop.
+        if not _is_zai_base(base) or reasoning_effort not in ZAI_EFFORTS:
+            log(f"ERROR: reasoning_effort={reasoning_effort!r} is z.ai-only, one of "
+                f"{'|'.join(ZAI_EFFORTS)} (got base {base}).")
+            sys.exit(2)
+        body["reasoning_effort"] = reasoning_effort
     if search:
         if "z.ai" not in base and "bigmodel.cn" not in base:
             log("ERROR: --search on the openai backend is z.ai-only "
@@ -2144,8 +2184,10 @@ def main():
     ap.add_argument("--thinking-budget", type=int, default=None, dest="thinking_budget",
                     help="Token budget for model 'thinking' (0 = off, faster/cheaper on Flash).")
     ap.add_argument("--think", choices=THINK_CHOICES, default=None,
-                    help="ollama backend only: send Ollama's `think` field, on|off or a level "
-                         "low|medium|high|max (default: the model's own). 'off' fixes "
+                    help="ollama: send Ollama's `think` field, on|off or a level "
+                         "low|medium|high|max (default: the model's own). z.ai (--backend "
+                         "openai --base-url zai-coding): low|high|max, sent as "
+                         "reasoning_effort (z.ai's default is max). 'off' fixes "
                          "deepseek-v4.1-flash's temp-0 reasoning loop (1.1s PASS vs no answer). "
                          "gpt-oss IGNORES 'off' and returns empty content; use 'low' for it. "
                          "Gemini's equivalent is --thinking-budget.")
@@ -2268,6 +2310,11 @@ def main():
             log(f"[paid] --tag {args.tag} raises --max-tokens to {floor} "
                 f"(reasoning-budget floor for this shape) — pass --max-tokens to override")
             args.max_tokens = floor
+        effort = cfg.get("reasoning_effort")
+        if effort and args.think is None:
+            args.think = effort
+            log(f"[paid] --tag {args.tag} sends reasoning_effort={effort} (z.ai's default "
+                f"max ran away on this shape) — pass --think to override")
     elif args.backend is None and args.model is None and not args.search \
             and args.tag in DEFAULT_LOCAL_FOR_TAG:
         entry = DEFAULT_LOCAL_FOR_TAG[args.tag]
@@ -2290,9 +2337,15 @@ def main():
         # Refuse rather than ignore: a switch that silently does nothing is the house bug
         # class. Gemini's equivalent is --thinking-budget; OpenAI-compatible hosts each
         # spell it differently, so there is nothing safe to forward there.
-        if args.backend != "ollama":
-            log(f"ERROR: --think only applies to --backend ollama (got --backend "
-                f"{args.backend}); for Gemini use --thinking-budget.")
+        if args.backend == "openai" and _is_zai_base(args.base_url):
+            if args.think not in ZAI_EFFORTS:
+                log(f"ERROR: on z.ai --think takes {'|'.join(ZAI_EFFORTS)} (sent as "
+                    f"reasoning_effort). GLM-5.3's thinking is forced on, so "
+                    f"'{args.think}' has no z.ai meaning.")
+                sys.exit(2)
+        elif args.backend != "ollama":
+            log(f"ERROR: --think applies to --backend ollama, or --backend openai on z.ai "
+                f"(got --backend {args.backend}); for Gemini use --thinking-budget.")
             sys.exit(2)
         if args.think == "off" and "gpt-oss" in (args.model or ""):
             log("WARNING: gpt-oss ignores think=false and can return EMPTY content "
@@ -2388,7 +2441,8 @@ def main():
         elif args.backend == "openai":
             text = call_openai_compat(prompt, sys_eff, args.temperature, args.model,
                                       args.max_tokens, args.base_url,
-                                      search=args.search)
+                                      search=args.search,
+                                      reasoning_effort=_zai_effort(args))
         else:
             text = call_gemini_cli(prompt, sys_eff, args.temperature, args.model,
                                    preflight=args.preflight)

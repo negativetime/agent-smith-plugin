@@ -120,7 +120,9 @@ python3 "$SKILL/scripts/gemini.py" --backend ollama --model llama3.2:3b \
 Windows: same flags, `python` launcher, `Get-Content` for stdin.
 **Flags:** `--tag` (REQUIRED) · `--model` · `--system` · `--file` (repeatable) · `--search` ·
 `--json`/`--schema` · `--temperature` · `--max-tokens` · `--thinking-budget N` (Gemini) ·
-`--think on|off|low|medium|high|max` (ollama; gpt-oss ignores `off`, use `low`) ·
+`--think on|off|low|medium|high|max` (ollama; gpt-oss ignores `off`, use `low`; on z.ai
+`low|high|max`, sent as `reasoning_effort`: z.ai defaults to max, which ran GLM-5.3 EMPTY on
+doc-format and long-digest, so those two tags now send `low` [2026-11-27]) ·
 `--preflight` (gemini-cli syntax check) · `--list-models` · `--no-tailor` (below).
 API internals: [references/gemini-api.md](references/gemini-api.md).
 
