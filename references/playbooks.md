@@ -134,13 +134,20 @@ tokens of markdown, so the styling premium goes to the fleet, not Claude.
   (`references/html-doc-shell.html`, ~1KB CSS, light/dark, stable class set):
 
 ```bash
+# The route (z.ai glm-5.4 low). The prompt lives in ONE file, references/doc-format-prompt.txt.
+# Shell INSIDE the prompt argument, draft ALONE on stdin: z.ai refuses --file, and a draft piped
+# together with the shell cannot be auto-proved (verdict.py refuses an input that carries HTML).
+# This form lets `verdict.py good --tag doc-format` run proof_doc.py itself (verified 2026-11-28).
+python3 "$SKILL/scripts/gemini.py" --tag doc-format \
+  "$(cat "$SKILL/references/doc-format-prompt.txt"; echo; cat "$SKILL/references/html-doc-shell.html")" \
+  < /path/to/draft.md > doc.html
+# Gemini fallback, same prompt file:
 python3 "$SKILL/scripts/gemini.py" --model pro --temperature 0 \
   --file /path/to/draft.md --file "$SKILL/references/html-doc-shell.html" \
-  "Convert the markdown draft into a complete self-contained HTML document using the attached
-shell: reuse its <style> block VERBATIM and structure the content with its classes (h1+.sub
-header, h2 sections, .card, .tiles, tables with td.num, .pill). Preserve ALL draft content
-exactly — no additions, no summarizing, no invented text. Set a proper <title>. Output ONLY
-the raw HTML, no code fences." > doc.html
+  "$(cat "$SKILL/references/doc-format-prompt.txt")" > doc.html
+# The prompt limits .pill to status words already in the draft (2026-11-28 A/B on the real 14 KB
+# synth-defs spec: the old ".pill" class hint invented a "Design only" pill in 2 of 5 runs, the
+# limited prompt in 0 of 7 across 4 drafts; proof_doc's `pills` check now catches the slip).
 # --temperature 0 is REQUIRED: at default temp gpt-oss dropped whole sentences and
 # compressed explanations despite the preserve-exactly instruction (verdict 2026-07-12).
 # API congested/429? Use the PAID subscription lane FIRST (before local):

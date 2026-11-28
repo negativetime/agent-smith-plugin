@@ -129,7 +129,7 @@ the exact fleet and lanes in `SKILL.md` are the author's, earned on the author's
 | `verdict_db.py` | sqlite mirror of the verdict trail for non-python consumers |
 | `gap_report.py` | unused and misrouted capacity, ledger joined against claude transcripts |
 | `fleet_check.py` | model digests vs an accepted baseline; `--catalog` diffs the Gemini and z.ai model lists |
-| `research_nudge.py`, `fanout_nudge.py` | non-blocking `PreToolUse` hooks |
+| `research_nudge.py`, `fanout_nudge.py`, `doc_nudge.py` | non-blocking `PreToolUse` hooks (WebSearch, Agent, large HTML Write) |
 | `test_preflight.py` | tests for the `--preflight` syntax check |
 
 ## layout

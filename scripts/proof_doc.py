@@ -21,6 +21,8 @@ Checked only with --source DRAFT.md (this is "content parity"):
   figures       every number in the draft is in the page with the SAME formatting ($99, 1,200, 3.5%)
   words         the draft's words appear in the page, in order. Any missing word fails (a dropped
                 sentence, a changed name like TarotCore -> TatartCore). Added text of 3+ words fails
+  pills         every .pill label wraps the draft's own text: its words occur in the page no more
+                often than in the draft (a 2-word invented label slips under "added text")
   headings      every draft heading is a page heading, in order
 
 Exit code: 0 every check passed AND the draft was given; 1 any failed; 3 nothing failed but content
@@ -63,13 +65,15 @@ class Doc(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.styles, self.title, self.stack, self.problems = [], "", [], []
-        self.text, self.headings, self.external = [], [], []
+        self.text, self.headings, self.external, self.pills = [], [], [], []
         self.counts = {"html": 0, "head": 0, "body": 0, "table": 0, "tr": 0, "li": 0}
-        self._skip, self._heading = 0, None
+        self._skip, self._heading, self._pill = 0, None, None
 
     def handle_starttag(self, tag, attrs):
         self.counts[tag] = self.counts.get(tag, 0) + 1
         a = dict(attrs)
+        if self._pill is None and tag not in VOID and "pill" in (a.get("class") or "").split():
+            self._pill = (len(self.stack), [])
         if tag in ASSET_ATTRS:
             ref = (a.get(ASSET_ATTRS[tag]) or "").strip()
             if re.match(r"(?i)(https?:)?//", ref):
@@ -104,6 +108,9 @@ class Doc(HTMLParser):
             if t not in OPTIONAL_END:
                 self.problems.append(f"<{t}> was never closed")
         self.stack.pop()
+        if self._pill is not None and len(self.stack) <= self._pill[0]:
+            self.pills.append(" ".join(self._pill[1]))
+            self._pill = None
 
     def handle_data(self, data):
         if self.stack and self.stack[-1] == "style":
@@ -114,6 +121,8 @@ class Doc(HTMLParser):
             self.text.append(data)
             if self._heading is not None:
                 self._heading.append(data)
+            if self._pill is not None:
+                self._pill[1].append(data)
 
 
 def parse(text):
@@ -240,7 +249,10 @@ def run_checks(page, shell, source=None):
         return out
 
     src_text = md_to_text(source)
-    figs = figures(source)
+    # From the draft's VISIBLE text, not the raw markdown: "10. New Synth." is a list marker that
+    # an <ol> renders as a number, not text, so it is not a figure the page must carry (the
+    # 2026-11-27 synth-defs spec failed this on every run, faithful or not).
+    figs = figures(src_text)
     missing = [f for f in figs if f not in visible]
     add("FAIL" if missing else "PASS", "figures",
         (f"{len(figs) - len(missing)} of {len(figs)} figures present; missing: " + ", ".join(missing[:8])) if missing
@@ -265,6 +277,21 @@ def run_checks(page, shell, source=None):
         add("FAIL", "added text", f"{len(added)} run(s) of 3+ words in the page that are not in the draft: {shown}")
     else:
         add("PASS", "added text", "no run of 3+ words in the page that is not in the draft")
+
+    # A pill is a label, and a label is the one invention "added text" cannot see: 1-2 words,
+    # often copied from elsewhere in the draft. Both glm doc-format slips on record were this
+    # (11-27 "Design only" in the h1; 11-28 the same words as a second pill). A pill passes only
+    # when its words occur in the page no more often than in the draft, i.e. it wraps draft text.
+    def occurrences(seq, run):
+        return sum(1 for i in range(len(seq) - len(run) + 1) if seq[i:i + len(run)] == run)
+    invented = [p.strip() for p in doc.pills
+                if words(p) and occurrences(pw, words(p)) > occurrences(sw, words(p))]
+    if invented:
+        add("FAIL", "pills", f"{len(invented)} of {len(doc.pills)} .pill label(s) add text the draft does not have at "
+                             f"that spot: " + "; ".join(repr(p[:40]) for p in invented[:4]))
+    else:
+        add("PASS", "pills", f"all {len(doc.pills)} .pill label(s) wrap the draft's own text" if doc.pills
+            else "no .pill labels in the page")
 
     sh, ph = md_headings(source), [words(" ".join(h)) for h in doc.headings]
     pos, absent = 0, []

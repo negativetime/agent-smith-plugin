@@ -52,6 +52,7 @@ a{color:var(--ac)}
 <tr><td>Gap finder</td><td><code>scripts/gap_report.py</code> — where the fleet is UNUSED or MISROUTED</td></tr>
 <tr><td>Fleet identity</td><td><code>scripts/fleet_check.py</code> — digests vs accepted baseline</td></tr>
 <tr><td>WebSearch nudge</td><td><code>scripts/research_nudge.py</code> — non-blocking <code>PreToolUse</code> hook, wired in <code>~/.claude/settings.json</code></td></tr>
+<tr><td>Doc-write nudge</td><td><code>scripts/doc_nudge.py</code> — <code>PreToolUse</code> on <code>Write</code> of a 6 KB+ headed HTML doc; context only, never a permission decision (2026-11-28)</td></tr>
 <tr><td>Ledger data</td><td><code>data/usage.jsonl</code> (untracked; <code>SMITH_LEDGER</code> overrides)</td></tr>
 <tr><td>Archived outputs</td><td><code>data/outputs/&lt;date&gt;/&lt;ts&gt;-&lt;script&gt;-&lt;model&gt;.txt</code> (untracked) — what makes a run reviewable</td></tr>
 <tr><td>House doc shell</td><td><code>references/html-doc-shell.html</code> — ~1KB CSS, reuse VERBATIM</td></tr>

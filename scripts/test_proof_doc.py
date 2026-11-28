@@ -178,6 +178,11 @@ res = run(page(body=BODY.replace("$1,200", "$1200")))
 check("figures" in failed(res) and "$1,200" in res["figures"][1], "'$1,200' reformatted as '$1200': figures fails and names it")
 res = run(page(body=BODY.replace("3.5%", "3.6%")))
 check("figures" in failed(res) and "3.5%" in res["figures"][1], "a changed figure (3.5% -> 3.6%): fails")
+long_list = "".join(f"{i}. Step {chr(96 + i)}\n" for i in range(1, 13))
+res = run(page(body=BODY + "<ol>" + "".join(f"<li>Step {chr(96 + i)}</li>" for i in range(1, 13)) + "</ol>"),
+          SRC + "\n" + long_list)
+check("figures" not in failed(res),
+      "an ordered list past 9 rendered as <ol>: '10.' is a list marker, not a figure (2026-11-28 synth-defs false fail)")
 res = run(page(body=BODY.replace("<td>Beta</td><td class=\"num\">4,500</td>", "")))
 check("figures" in failed(res) and "words" in failed(res), "a dropped table row: figures and words both fail")
 
@@ -194,6 +199,20 @@ res = run(page(body=BODY.replace("<h2>Goals</h2>", "<h2>Goals (draft)</h2>")), S
 check("added text" not in failed(res) and "words" not in failed(res), "one or two added words (a label) are tolerated")
 res = run(page(body=BODY.replace("Quarterly Plan", "Quarterly Plan", 1)))
 check(res["words"][0] == "PASS", "identical text: words passes")
+
+# ---- pills ----------------------------------------------------------------------------------------------------------------------------
+STATUS_SRC = SRC + "\nStatus: design only, nothing built.\n"
+STATUS = "<p>Status: design only, nothing built.</p>"
+res = run(page(body=BODY + STATUS.replace("Status: design only, nothing built.",
+                                          '<span class="pill warn">Status: design only, nothing built.</span>')), STATUS_SRC)
+check(res["pills"][0] == "PASS" and "pills" not in failed(res), "a pill that wraps the draft's own status text passes")
+res = run(page(body=BODY + STATUS.replace("</p>", ' <span class="pill next">Design only</span></p>')), STATUS_SRC)
+check(failed(res) == ["pills"] and "design only" in res["pills"][1].lower(),
+      "a 2-word pill that repeats draft text (the 11-27 'Design only' slip): ONLY pills fails, and names it")
+res = run(page(body=BODY.replace("<h1>Quarterly Plan</h1>", '<h1>Quarterly Plan <span class="pill done">Done</span></h1>')))
+check("pills" in failed(res) and "done" in res["pills"][1].lower(), "a pill with a word the draft never uses: pills fails")
+res = run(page(), SRC)
+check(res["pills"][0] == "PASS" and "no .pill" in res["pills"][1], "a page with no pills: passes and says so")
 
 # ---- headings ------------------------------------------------------------------------------------------------------------------------
 res = run(page(body=BODY.replace("<h2>Goals</h2>", "<p>Goals</p>")))

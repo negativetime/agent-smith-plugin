@@ -794,6 +794,13 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   on the 3rd and every 4th after. Tunable via `SMITH_NUDGE_AFTER` / `SMITH_NUDGE_EVERY`.
   Verified live: `hookSpecificOutput.additionalContext` DOES reach Claude on `PreToolUse`
   (the docs are ambiguous; this was tested, not assumed) and the search still runs.
+- **The doc-write nudge (2026-11-28).** `scripts/doc_nudge.py`, a `PreToolUse` hook on `Write`:
+  a hand-written `.html` of `SMITH_DOC_NUDGE_MIN_CHARS` (6000) or more with 3+ headings and no
+  `<script>`, outside `~/.claude`, gets the playbook 5 command (shell in the prompt, draft alone on
+  stdin, so `verdict.py good` auto-proves it). Once per file, `SMITH_DOC_NUDGE_MAX` (2) per session,
+  state in `SMITH_NUDGE_STATE_DIR`. It sends context ONLY, no `permissionDecision`: an "allow" on
+  a Write would skip the user's permission prompt. Verified live 2026-11-28 (3 KB page quiet,
+  6 KB page nudged). Probes: `python3 -B scripts/test_doc_nudge.py`.
 - **Feed failures back:** every `bad` = a ready-made regression test → new agent-gym task
   before that shape is delegated again.
 - **Find the gaps — `python3 "$SKILL/scripts/gap_report.py"`.** The ledger only sees work that
