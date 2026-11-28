@@ -122,7 +122,8 @@ Windows: same flags, `python` launcher, `Get-Content` for stdin.
 `--json`/`--schema` · `--temperature` · `--max-tokens` · `--thinking-budget N` (Gemini) ·
 `--think on|off|low|medium|high|max` (ollama; gpt-oss ignores `off`, use `low`; on z.ai
 `low|high|max`, sent as `reasoning_effort`: z.ai defaults to max, which ran GLM-5.3 EMPTY on
-doc-format and long-digest, so those two tags now send `low` [2026-11-27]) ·
+doc-format, long-digest and code-draft, so those tags now send `low`; doc-format
+and code-draft run glm-5.4 [2026-11-27]) ·
 `--preflight` (gemini-cli syntax check) · `--list-models` · `--no-tailor` (below).
 API internals: [references/gemini-api.md](references/gemini-api.md).
 

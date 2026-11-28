@@ -168,7 +168,7 @@ try:
 
     # 12. a tag route that carries reasoning_effort sends it on a real main() run
     import tempfile
-    for tag in ("doc-format", "long-digest"):
+    for tag in ("doc-format", "long-digest", "code-draft"):
         want = gemini.DEFAULT_PAID_FOR_TAG[tag].get("reasoning_effort")
         check(want in gemini.ZAI_EFFORTS, f"--tag {tag} route carries reasoning_effort={want!r}")
         sent = _capture(ZAI_ANSWER)

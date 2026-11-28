@@ -136,14 +136,20 @@ DEFAULT_LOCAL_FOR_TAG = {
 # PRIVACY IS NOT COVERED BY THIS ENTRY — see the note above DEFAULT_LOCAL_FOR_TAG.
 _ZAI_CODING = "https://api.z.ai/api/coding/paas/v4"
 DEFAULT_PAID_FOR_TAG = {
-    "code-draft":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+    # 2026-11-27 -> glm-5.4 at reasoning_effort low. Same-day agent-gym head-to-head at
+    # --repeat 2 (L2): CODE-GEN 10/10 for all three arms; DESIGN zai-glm-5.4-low 4/4 and
+    # zai-glm-5.4 (default effort) 4/4 vs zai-glm-5.3 2/3 plus one unmeasured; median 3 s
+    # (5.4 low) vs 18 s (5.4 default) vs 61 s (5.3); bloat 1.04x vs 1.50x vs 1.04x.
+    # translate stays on glm-5.3: TRANSLATE tied 5/10 on every arm, with different failures.
+    "code-draft":  {"model": "glm-5.4", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},
     # reasoning_effort "low" on long-digest and doc-format ADDED 2026-11-27. z.ai's default is
     # max, and gemini.py never sent the field, so every run thought at max: 3 of 4 runs from
     # 11-16 to 11-27 returned EMPTY with all 32000 tokens on hidden reasoning (long-digest on
     # a 115 KB manual chapter, doc-format on a 14 KB markdown spec). Replaying that
     # doc-format input the same day: low = finish stop, 17.3 KB answer, 0 reasoning tokens,
-    # 34 s; high = finish length, EMPTY, 31998 reasoning tokens, 512 s. code-draft keeps
-    # z.ai's max: 09-05 measured it 3 of 3 at 32000 and it is the shape reasoning helps.
+    # 34 s; high = finish length, EMPTY, 31998 reasoning tokens, 512 s. code-draft moved
+    # later that day, after its own gym run (see its entry).
     "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
                     "reasoning_effort": "low"},
     "translate":   {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
