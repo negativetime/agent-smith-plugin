@@ -16,7 +16,9 @@ is not a correct answer; it just means the output is worth reviewing.
 Tiers (2026-10-20). T2 is the "large" tier because this Mac cannot hold a 30B+ model
 beside the claude-mem observer, so the flat-rate z.ai plan fills that role:
     T0 llama3.2:3b   tiny, local          classify floor
-    T1 gpt-oss:20b   local, free/private  trusted code/struct/long-digest
+    T1 gpt-oss:20b   local, free/private  REMOVED 2026-11-28 (weights deleted); in no
+                                          default ladder, reachable only via --ladder
+                                          after `ollama pull gpt-oss:20b`
     T2 glm-5.3       z.ai Coding Plan     flat-rate, $0 marginal
     T3 gemini-cli    Google AI Pro login  paid already, text only
 """
@@ -41,11 +43,12 @@ RUNGS = {
 # the earned one. Unknown tags start at T2: gemini's own default for them is the rate-limited
 # free API, which is a specialist lane, not a bulk one.
 LADDER_BY_TAG = {
-    # Starts at T1, not T0: llama3.2:3b scored 0.00 on agent-gym struct_classify/struct_invoice
-    # (2026-10-21), and the gates are mechanical, so a wrong-but-non-empty T0 answer would pass
-    # without ever escalating. T0 stays reachable via --ladder T0,T1,T2.
-    "classify":        ["T1", "T2"],
-    "subagent-fanout": ["T1", "T2"],
+    # Not T0: llama3.2:3b scored 0.00 on agent-gym struct_classify/struct_invoice (2026-10-21),
+    # and the gates are mechanical, so a wrong-but-non-empty T0 answer would pass without ever
+    # escalating. These two started at T1 until 2026-11-28, when gpt-oss:20b was removed; they
+    # now start at T2 like the rest. T0/T1 stay reachable via --ladder.
+    "classify":        ["T2", "T3"],
+    "subagent-fanout": ["T2", "T3"],
     "code-draft":      ["T2", "T3"],
     "long-digest":     ["T2", "T3"],
     "translate":       ["T2", "T3"],

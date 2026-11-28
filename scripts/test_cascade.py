@@ -44,7 +44,9 @@ check(gemini._agentic_gate("I have created the file as requested.") == "agentic-
       "gate: agentic non-answer is caught")
 
 # ---- ladder --------------------------------------------------------------------------
-check(cascade.build_ladder("classify") == ["T1", "T2"], "ladder: classify starts at T1 (T0 failed gym struct_classify)")
+check(cascade.build_ladder("classify") == ["T2", "T3"], "ladder: classify starts at T2 (T0 failed gym struct_classify; T1 gpt-oss removed 2026-11-28)")
+check(all("T1" not in cascade.build_ladder(t) for t in cascade.LADDER_BY_TAG),
+      "ladder: no default ladder routes to the removed T1 (gpt-oss:20b)")
 check(cascade.build_ladder("classify", explicit="T0,T1,T2") == ["T0", "T1", "T2"], "ladder: T0 still reachable explicitly")
 check(cascade.build_ladder("never-heard-of-it") == ["T2", "T3"], "ladder: unknown tag starts at T2")
 check(cascade.build_ladder("code-draft", start="T3") == ["T3"], "ladder: --start drops lower rungs")

@@ -26,6 +26,16 @@ description: >-
   it to install or configure Gemini itself.
 ---
 
+> ⚠ **LOCAL FLEET SHRANK 2026-11-28.** Josh removed `gpt-oss:20b`, `qwen3-vl:4b` and
+> `llama3.1:8b` from Ollama (idle since 10-03 / 09-06 / 11-09; disk was at 3 GiB). Every
+> mention of them below is HISTORY, not a route. What is left locally: `llama3.2:3b` (tiny,
+> `classify` default) and `llama3.2:3b-obs` (claude-mem observer). In the code:
+> `subagent-fanout` → z.ai `glm-5.3`; `vision-prescreen` → the Gemini default (`--file`);
+> cascade `classify`/`subagent-fanout` start at T2; a bare `--backend ollama` now REFUSES
+> without `--model`; the witness runs only if `SMITH_WITNESS_MODEL` is set. Private or
+> SoundCheck content that must stay on the Mac: `--backend fm` (Apple's on-device model).
+> To bring a lane back: `ollama pull <tag>`, re-add its line in `gemini.py`, re-run the gym.
+
 # Gemini Offload
 
 ## The deal

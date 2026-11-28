@@ -72,13 +72,11 @@ DEFAULT_LOCAL_FOR_TAG = {
     # not a regression: gemini-pro is doc-format's earned route (5-streak, LIGHT REVIEW).
     # Re-add a local entry only after one passes an agent-gym doc-format task.
     "classify": "llama3.2:3b",             # 1g/0b
-    "vision-prescreen": "qwen3-vl:4b",     # 3g/0b, TRUSTED
-    # 2026-08-06: bad verdict on a 38-hunk diff-review batch — 4 of the largest diffs
-    # returned 0 BYTES at --max-tokens 3000 (gpt-oss:20b's reasoning channel ate the
-    # whole budget before writing content, same shape as the doc-html 8192-truncation
-    # lesson). The highest-risk diffs were exactly the ones it silently skipped.
-    # min_max_tokens mirrors the DEFAULT_PAID_FOR_TAG floor mechanism below.
-    "subagent-fanout": {"model": "gpt-oss:20b", "min_max_tokens": 8192},
+    # 2026-11-28: Josh removed gpt-oss:20b, qwen3-vl:4b and llama3.1:8b from Ollama (idle
+    # since 10-03 / 09-06 / 11-09; disk at 3 GiB). Their two entries went with them:
+    # vision-prescreen (qwen3-vl:4b, 3g/0b TRUSTED) now falls through to the Gemini default
+    # (--file is Gemini's specialist lane), and subagent-fanout (gpt-oss:20b) moved to
+    # DEFAULT_PAID_FOR_TAG on glm-5.3. Re-pull a model and re-add its line to restore a lane.
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
 # general case, but content with credentials/PII/anything sensitive must still be sent here
@@ -177,6 +175,9 @@ DEFAULT_PAID_FOR_TAG = {
     # and the other glm-5.3 tags, which are gated on 5.3 only.
     "doc-format":  {"model": "glm-5.4", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
                     "reasoning_effort": "low"},
+    # 2026-11-28: moved here from DEFAULT_LOCAL_FOR_TAG when gpt-oss:20b was removed.
+    # glm-5.2 already carried subagent-fanout verdicts (fanout_nudge.py); 5.3 is the bulk tag.
+    "subagent-fanout": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
 }
 
 # --- SoundCheck egress guard (2026-09-05) ---------------------------------------
@@ -359,8 +360,8 @@ def enforce_batch_cost_guard(items, backend, model, consensus, base_url, allow_m
     log(f"  this manifest has {len(items)} item(s), so it would bill about {calls} "
         "call(s)" + (" (--consensus doubles it)" if len(metered) > 1 else "") + ".")
     log("  Free lanes for a fan-out of this shape:")
-    log("    --backend ollama --model gpt-oss:20b            (local, free, private)")
     log("    --backend openai --base-url zai-coding --model glm-5.3   (flat-rate, paid for)")
+    log("    --backend fm                                    (on-device Apple model, free, private)")
     log("  or pass --allow-metered if spending the allowance here is deliberate.")
     sys.exit(2)
 
@@ -383,7 +384,9 @@ def enforce_soundcheck_guard(args):
     # stdin is the one that actually works: it is appended to the prompt as input data.
     log("  Route it locally instead — pipe the content rather than using --file, which is "
         "images-only on local backends:")
-    log("    cat <path> | gemini.py --backend ollama --model gpt-oss:20b 'your instruction'")
+    log("    cat <path> | gemini.py --backend fm 'your instruction'   (on-device Apple model)")
+    log("  (gpt-oss:20b, the old local route here, was removed 2026-11-28; `ollama list` "
+        "shows what is left.)")
     log("  Use a BARE model tag; a :cloud suffix is NOT local. For questions about the SC "
         "corpus itself, the soundcheck-helper MCP answers on-device.")
     sys.exit(2)
@@ -725,7 +728,14 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
     think: None leaves the model's default; True/False or a level is sent as Ollama's `think`
     field. Added 2026-09-11 for deepseek-v4.1-flash, whose thinking loops forever at
     temperature 0 on a dense spec and which passes the same spec in 1.1s with it off."""
-    model = model or os.environ.get("OLLAMA_MODEL") or "gpt-oss:20b"
+    model = model or os.environ.get("OLLAMA_MODEL")
+    if not model:
+        # No default since 2026-11-28: gpt-oss:20b (the old default) was removed, and the
+        # only local text model left is llama3.2:3b, which scored 0.00 on agent-gym struct
+        # tasks. Silently swapping it in would degrade every bare call, so fail loudly.
+        log("ERROR: --backend ollama needs --model (or OLLAMA_MODEL): no default local model "
+            "since gpt-oss:20b was removed 2026-11-28. Installed: `ollama list`.")
+        sys.exit(2)
     msgs = []
     if system:
         msgs.append({"role": "system", "content": system})
@@ -1638,21 +1648,20 @@ def _witness(prompt, system, primary_model, primary_text, images, context):
     second model and compare. Trust is continuously re-earned — see _witness_due for
     the forgetting-curve schedule. Local-only (free), fail-safe, and a disagreement
     is a SIGNAL for review logged to the ledger, never an auto-verdict (the witness
-    may be the wrong one). SMITH_WITNESS_MODEL sets the witness (default gpt-oss:20b)."""
+    may be the wrong one). SMITH_WITNESS_MODEL sets the witness (no default since 2026-11-28)."""
     try:
         if images or not _witness_due(primary_model):
             return
         norm = " ".join((primary_text or "").split())
         if not norm or len(norm) > 280:
             return  # only short structured outputs compare meaningfully
-        wmodel = os.environ.get("SMITH_WITNESS_MODEL", "gpt-oss:20b")
-        if wmodel == primary_model:
-            # The alternate witness has to be a model that is actually installed.
-            # gemma4:26b went 2026-08-16 and qwen3-coder:30b went 2026-09-22; llama3.1:8b
-            # is the remaining decorrelated general-text local (qwen3-vl is vision,
-            # llama3.2:3b is the tiny floor).
-            wmodel = ("llama3.1:8b" if primary_model != "llama3.1:8b"
-                      else "gpt-oss:20b")
+        # The witness has to be a model that is actually installed and differs from the
+        # primary. gemma4:26b went 2026-08-16, qwen3-coder:30b 2026-09-22, and gpt-oss:20b +
+        # llama3.1:8b 2026-11-28, leaving only llama3.2:3b (the tiny floor). So there is no
+        # default witness now: it runs only when SMITH_WITNESS_MODEL names one.
+        wmodel = os.environ.get("SMITH_WITNESS_MODEL")
+        if not wmodel or wmodel == primary_model:
+            return
         wtext = call_ollama(prompt, system, 0.0, wmodel, None)
         agree = _outputs_agree(primary_text, wtext)
         _ledger({"script": "witness", "primary_model": primary_model,
@@ -1881,11 +1890,16 @@ def run_batch(args, prompt):
         # An ollama tag is meaningless on a hosted endpoint; pick the Coding Plan model.
         model = args.model or "glm-5.3"
         if any_img:
-            log("ERROR: --batch with images needs a local vision model. Use "
-                "--backend ollama --model qwen3-vl:4b; the openai lane here is text-only.")
+            log("ERROR: --batch with images needs a local vision model (none installed since "
+                "qwen3-vl:4b was removed 2026-11-28); the openai lane here is text-only.")
             sys.exit(2)
     else:
-        model = args.model or ("qwen3-vl:4b" if any_img else "gpt-oss:20b")
+        # No auto-pick since 2026-11-28 (qwen3-vl:4b and gpt-oss:20b removed).
+        model = args.model
+        if not model:
+            log("ERROR: --batch on ollama needs --model: no default local model since "
+                "2026-11-28. Installed: `ollama list`.")
+            sys.exit(2)
     consensus = args.consensus
     temperature = args.temperature
     if consensus:
@@ -2184,7 +2198,7 @@ def main():
                          "e.g. https://api.groq.com/openai/v1 or http://localhost:11434/v1")
     ap.add_argument("--model", default=None,
                     help="gemini: flash|pro|flash-lite|<name> (default flash). "
-                         "ollama: model tag (default gpt-oss:20b). gemini-cli: full CLI model name "
+                         "ollama: model tag (required; no default since 2026-11-28). gemini-cli: full CLI model name "
                          "or omit for the CLI's default. Ignored for fm.")
     ap.add_argument("--system", help="System instruction (role/style/constraints).")
     ap.add_argument("--file", action="append", default=[], metavar="PATH",
@@ -2239,7 +2253,7 @@ def main():
                          "hand the SAME prompt to the next rung when an output fails a "
                          "mechanical gate (empty, truncated, bad --json, --gate python syntax "
                          "error, a described-not-done reply). Rungs: T0 llama3.2:3b, T1 "
-                         "gpt-oss:20b, T2 z.ai glm-5.3, T3 gemini-cli pro (see cascade.py). "
+                         "gpt-oss:20b (removed 2026-11-28, explicit --ladder only), T2 z.ai glm-5.3, T3 gemini-cli pro (see cascade.py). "
                          "Local rungs are skipped when the Mac is overloaded or Ollama is down. "
                          "Text only: incompatible with --backend/--model/--search/--batch/"
                          "--consensus/--think/--schema/--file.")
@@ -2439,7 +2453,9 @@ def main():
             # vision needs a vision model: auto-pick qwen3-vl:4b when images are present
             # (was gemma4:26b until 2026-08-16 — weights removed; and the vision-v1 suite
             # scored qwen3-vl:4b 100% vs gemma4's 80% with 4 invented fields anyway)
-            model_eff = args.model or ("qwen3-vl:4b" if images else "gpt-oss:20b")
+            # (no auto-pick since 2026-11-28: qwen3-vl:4b and gpt-oss:20b were removed;
+            # call_ollama refuses a bare call, so this label only names what was asked for)
+            model_eff = args.model or os.environ.get("OLLAMA_MODEL") or "unset"
         elif args.backend == "openai":
             model_eff = args.model or "unset"
         else:
