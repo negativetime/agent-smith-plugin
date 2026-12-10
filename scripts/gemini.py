@@ -1530,6 +1530,16 @@ def call_openai_compat(prompt, system, temperature, model, max_tokens, base_url,
             break
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")[:300]
+            if e.code == 429 and attempt == 0 and _is_zai_base(base):
+                # z.ai's 429 is either its concurrency limit (1302, passes in
+                # seconds) or a used-up plan window (lasts hours). Ask the plan
+                # once; only the first is worth the backoff.
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import zai_quota
+                out = zai_quota.check_429(os.environ.get("ZAI_API_KEY"))
+                if out:
+                    log(f"ERROR: {out}\n  z.ai said: {msg}")
+                    sys.exit(1)
             if e.code in (429, 500, 502, 503) and attempt < 2:
                 wait = 4 * (attempt + 1)
                 log(f"HTTP {e.code} from endpoint (free tiers rate-limit); retry in {wait}s ...")

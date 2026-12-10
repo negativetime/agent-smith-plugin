@@ -1,125 +1,98 @@
 #!/usr/bin/env python3
 """Track the Ollama Cloud monthly allowance and say whether we are on pace.
 
-    python3 ollama_budget.py              # poll, log, report
-    python3 ollama_budget.py --no-log     # report without appending an observation
-    python3 ollama_budget.py --allowance 60 --resets 2026-10-05
+    python3 ollama_budget.py
 
-Ollama's `GET /api/usage` reports `limits.monthly.usage` as a FRACTION of the
-included allowance, and `activity.cost` as out-of-pocket overage beyond it. On the
-$20/mo plan the allowance is $60 of usage, so `cost` reads 0.00000 while `usage`
-climbs — spending the budget means driving that fraction toward 1.0, and dollars
-never appear until you have overspent.
+`GET https://ollama.com/api/balance` (Bearer OLLAMA_API_KEY) gives the included
+allowance and what is left of it in dollars, and the cycle's dates:
 
-There is no billing endpoint (subscription/billing/account/plan/limits all 404 as
-of 2026-09-05), so the cycle reset date cannot be read from the API. This script
-therefore LOGS each observation and infers the reset empirically: when the usage
-fraction drops, a new cycle began. Pass --resets to pin it explicitly.
+    {"included": {"balance_usd": 60, "allowance_usd": 60,
+                  "period": {"from": "2026-12-10T20:52:49Z", "until": "2027-01-10T20:52:49Z"}},
+     "purchased": {"balance_usd": 0}}
+
+Found in yetone/magpie (internal/provider/ollama_usage.go) and probed 2026-12-10.
+Before that this script read only `/api/usage` (the used share as a fraction, no
+dates), logged every poll and guessed the reset from the fraction dropping; that
+guessing is gone. `/api/usage` is still read, for the per-model request counts and
+`activity.cost`, the out-of-pocket overage beyond the allowance.
 """
-import argparse
 import json
 import os
 import sys
 import urllib.request
 from datetime import datetime, timezone
 
+BALANCE_URL = "https://ollama.com/api/balance"
 USAGE_URL = "https://ollama.com/api/usage"
-LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data",
-                   "ollama_usage.jsonl")
 
 
-def fetch(key):
-    req = urllib.request.Request(USAGE_URL, headers={"Authorization": f"Bearer {key}"})
+def fetch(url, key):
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
 
 
-def observations():
-    if not os.path.isfile(LOG):
-        return []
-    out = []
-    with open(LOG) as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    out.append(json.loads(line))
-                except json.JSONDecodeError:
-                    pass          # a truncated tail must not break reporting
-    return out
+def _time(s):
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+
+
+def report(bal, usage, now):
+    """The report's lines. bal is /api/balance's reply; usage is /api/usage's, or None."""
+    inc = (bal or {}).get("included") or {}
+    try:
+        allowance = float(inc["allowance_usd"])
+        left = float(inc["balance_usd"])
+    except (KeyError, TypeError, ValueError):
+        return ["Ollama Cloud: no included allowance in /api/balance's reply"]
+    used = min(allowance, max(0.0, allowance - left))
+    pct = used / allowance * 100 if allowance > 0 else 0.0
+    lines = [f"Ollama Cloud — {now.astimezone():%Y-%m-%d %H:%M}",
+             f"  used     {pct:5.1f}%  = ${used:6.2f} of ${allowance:.2f}",
+             f"  left            ${allowance - used:6.2f}"]
+    period = inc.get("period") or {}
+    start, end = _time(period.get("from")), _time(period.get("until"))
+    if start and end and end > start:
+        days_in = (now - start).total_seconds() / 86400
+        days_left = max((end - now).total_seconds() / 86400, 0.0)
+        lines.append(f"  cycle    {start.astimezone():%m-%d} to {end.astimezone():%m-%d}"
+                     f"  ({days_left:.1f} days left)")
+        if days_in >= 0.5 and used > 0:
+            rate = used / days_in
+            lines.append(f"  burn     ${rate:.2f}/day over {days_in:.1f}d; at this rate "
+                         f"the allowance lasts {(allowance - used) / rate:.1f} more days")
+        if days_left > 0:
+            lines.append(f"  to finish by {end.astimezone():%m-%d}: spend "
+                         f"${(allowance - used) / days_left:.2f}/day")
+    bought = ((bal or {}).get("purchased") or {}).get("balance_usd") or 0
+    if bought:
+        lines.append(f"  bought credit   ${float(bought):.2f} (spent after the allowance)")
+    if usage:
+        overage = float((usage.get("activity") or {}).get("cost") or 0.0)
+        if overage:
+            lines.append(f"  ⚠ OVERAGE ${overage:.5f} — past the included allowance")
+        models = ((usage.get("limits") or {}).get("monthly") or {}).get("models") or []
+        if models:
+            reqs = sum(m.get("request_count", 0) for m in models)
+            lines.append(f"  requests  {reqs:,} this cycle across {len(models)} models")
+            for m in sorted(models, key=lambda x: -x.get("request_count", 0))[:8]:
+                lines.append(f"    {m.get('name', ''):28} {m.get('request_count', 0):>5}")
+    return lines
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--allowance", type=float, default=60.0,
-                    help="included monthly usage allowance in dollars (default 60)")
-    ap.add_argument("--resets", help="cycle reset date YYYY-MM-DD, if known")
-    ap.add_argument("--no-log", action="store_true")
-    a = ap.parse_args()
-
     key = os.environ.get("OLLAMA_API_KEY", "")
     if not key:
         sys.exit("OLLAMA_API_KEY is not set (it lives in ~/.zshrc; a session started "
                  "before it was added will not see it)")
-
-    d = fetch(key)
-    monthly = (d.get("limits") or {}).get("monthly") or {}
-    frac = float(monthly.get("usage") or 0.0)
-    models = monthly.get("models") or []
-    reqs = sum(m.get("request_count", 0) for m in models)
-    overage = float((d.get("activity") or {}).get("cost") or 0.0)
-    now = datetime.now(timezone.utc)
-
-    spent = frac * a.allowance
-    left = a.allowance - spent
-
-    print(f"Ollama Cloud — {now.astimezone():%Y-%m-%d %H:%M}")
-    print(f"  used     {frac*100:5.1f}%  = ${spent:6.2f} of ${a.allowance:.2f}")
-    print(f"  left            ${left:6.2f}")
-    print(f"  requests  {reqs:,} this cycle across {len(models)} models")
-    if overage:
-        print(f"  ⚠ OVERAGE ${overage:.5f} — you are past the included allowance")
-
-    prior = observations()
-    # Empirical reset detection: the fraction only ever climbs within a cycle.
-    cycle = [o for o in prior]
-    for i in range(len(prior) - 1, 0, -1):
-        if prior[i]["usage"] < prior[i - 1]["usage"] - 1e-9:
-            cycle = prior[i:]
-            print(f"  cycle reset detected at {prior[i]['at'][:10]}")
-            break
-
-    if cycle:
-        first = cycle[0]
-        t0 = datetime.fromisoformat(first["at"])
-        days = max((now - t0).total_seconds() / 86400, 1e-6)
-        burned = frac - first["usage"]
-        if days >= 0.5 and burned > 0:
-            rate = burned / days
-            print(f"  burn     {rate*100:5.2f}%/day  (${rate*a.allowance:.2f}/day) "
-                  f"over {days:.1f}d")
-            if rate > 0:
-                print(f"  at this rate the allowance lasts "
-                      f"{(1.0-frac)/rate:.1f} more days")
-
-    if a.resets:
-        end = datetime.fromisoformat(a.resets).replace(tzinfo=timezone.utc)
-        days_left = max((end - now).total_seconds() / 86400, 0.0)
-        if days_left:
-            need = (1.0 - frac) / days_left
-            print(f"  to finish by {a.resets}: spend {need*100:.2f}%/day "
-                  f"(${need*a.allowance:.2f}/day) over {days_left:.1f}d")
-
-    if models:
-        print("  by model:")
-        for m in sorted(models, key=lambda x: -x.get("request_count", 0))[:8]:
-            print(f"    {m.get('name',''):28} {m.get('request_count',0):>5}")
-
-    if not a.no_log:
-        os.makedirs(os.path.dirname(LOG), exist_ok=True)
-        with open(LOG, "a") as f:
-            f.write(json.dumps({"at": now.isoformat(), "usage": frac,
-                                "requests": reqs, "overage": overage}) + "\n")
+    bal = fetch(BALANCE_URL, key)
+    try:
+        usage = fetch(USAGE_URL, key)
+    except Exception:  # noqa: BLE001 — the counts are extra; the balance is the report
+        usage = None
+    print("\n".join(report(bal, usage, datetime.now(timezone.utc))))
 
 
 if __name__ == "__main__":

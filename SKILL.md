@@ -456,6 +456,13 @@ task both finished — no measured basis to move it) and `research` stays on Gem
 ⚠ **z.ai limits CONCURRENCY, not volume:** ~6 requests in flight, then HTTP 429
 `code 1302, Rate limit reached for requests` fires instantly. Keep fan-outs serial-ish.
 
+**What's left of the Coding Plan:** `python3 "$SKILL/scripts/zai_quota.py"` reads it from
+z.ai (the 5-hour window, the week, and the month's MCP calls, each with % used and reset
+time). Check it before a big fan-out. On a z.ai 429, `gemini.py` and `smith_agent.py` ask
+it once: a used-up window stops the run at once and names the reset; anything else (the
+1302 concurrency limit) gets the usual backoff. What a full window reads has not been seen
+yet (exhausted() takes >= 100%). Found in yetone/magpie 2026-12-10, probed with our key.
+
 **`--backend gemini-cli` is a separate, already-paid lane** — it runs on Josh's OAuth login
 against the Pro subscription above, so it spends something already bought rather than the
 free API tier. Reach for it when the free API is slow or 429ing. Text-only: pipe file
@@ -505,16 +512,18 @@ temperature, is the lane for spending the Ollama allowance on Claude-verified CO
 EXTRACTION drafts** — not review, not translation. Full numbers: the `ollama-deepseek-v4.1-flash*`
 entries in agent-gym's `gym.py`.
 
-**Budget is a FRACTION, not dollars.** `GET https://ollama.com/api/usage` returns
-`limits.monthly.usage` as a fraction of the allowance and `activity.cost` as out-of-pocket
-overage *beyond* it — so `cost: 0.00000` does NOT mean the work was free. There is no
-billing endpoint (`subscription`/`billing`/`account`/`plan`/`limits` all 404), so the cycle
-reset cannot be read from the API.
+**Budget: read it from `/api/balance`.** `GET https://ollama.com/api/balance` gives the
+included allowance and what is left of it in dollars, plus the cycle's `period.from` and
+`period.until` (found in yetone/magpie, probed 2026-12-10: $60 of $60, cycle 12-10 to
+01-10). `GET /api/usage` still gives per-model request counts and `activity.cost`, the
+out-of-pocket overage *beyond* the allowance, so `cost: 0.00000` does NOT mean the work was
+free. (Until 2026-12-10 we read only `/api/usage` and guessed the reset from a log;
+`data/ollama_usage.jsonl` is that old log, no longer read.)
 
-    python3 "$SKILL/scripts/ollama_budget.py" --resets 2026-10-05
+    python3 "$SKILL/scripts/ollama_budget.py"
 
-Logs each poll to `data/ollama_usage.jsonl`, infers the reset by watching the fraction drop,
-and reports burn rate plus the per-day spend needed to finish a cycle. Baseline 09-05: 4.1%
+Reports used and left, the cycle's dates, the burn rate since the cycle began, and the
+per-day spend needed to finish it. Baseline 09-05: 4.1%
 = $2.46 of $60 after one 6-model gate, needing ~$1.97/day to exhaust by 10-05 — roughly one
 gate-equivalent per day.
 

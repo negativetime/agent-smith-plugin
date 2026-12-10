@@ -760,6 +760,14 @@ def chat_openai(model, messages, base_url, tools=True, api_key=None,
         except urllib.error.HTTPError as exc:
             # z.ai answers a 7th concurrent request with an instant 429 (code 1302), which a
             # parallel fan-out WILL hit. Same request again after a backoff; never a reroute.
+            # Unless the plan's window is used up (hours, not seconds): then stop now.
+            if exc.code == 429 and attempt == 0 and ("z.ai" in base_url or "bigmodel.cn" in base_url):
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import zai_quota
+                out = zai_quota.check_429(api_key)
+                if out:
+                    print(f"ERROR: {out}", file=sys.stderr)
+                    raise
             if exc.code in (429, 502, 503) and attempt < 4:
                 time.sleep(4 * (2 ** attempt))  # 4, 8, 16, 32s
                 continue
