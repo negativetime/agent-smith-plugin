@@ -48,6 +48,17 @@ def doc_shaped(path, content):
     return len(_HEADING.findall(content)) >= MIN_HEADINGS
 
 
+def _capacity_suffix():
+    """This route's plan (GLM) when it is behind pace or used up, from capacity.py's
+    cache; never the network. "" on any failure: a nudge must not break a tool call."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import capacity
+        return capacity.nudge_suffix()
+    except Exception:
+        return ""
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -90,6 +101,7 @@ def main():
         f"its record, so grade it). Ignore this for an app page, a site page with its own design, or "
         f"an edit of fleet output; it's a nudge, not a rule."
     )
+    msg += _capacity_suffix()
     # Context only, NO permissionDecision: an "allow" here would skip the user's own
     # permission prompt for a file write, which a nudge has no business deciding.
     print(json.dumps({

@@ -26,9 +26,9 @@ BALANCE_URL = "https://ollama.com/api/balance"
 USAGE_URL = "https://ollama.com/api/usage"
 
 
-def fetch(url, key):
+def fetch(url, key, timeout=30):
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}"})
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 

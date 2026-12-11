@@ -62,6 +62,17 @@ READONLY_MARKERS = (
 )
 
 
+def _capacity_suffix():
+    """This route's plan (GLM) when it is behind pace or used up, from capacity.py's
+    cache; never the network. "" on any failure: a nudge must not break a tool call."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import capacity
+        return capacity.nudge_suffix()
+    except Exception:
+        return ""
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -132,6 +143,7 @@ def main():
         f"--tag subagent-fanout --script smith_agent. Ignore this if the task needs Claude's "
         f"judgment or edits; it's a nudge, not a rule."
     )
+    msg += _capacity_suffix()
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",

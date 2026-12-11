@@ -463,6 +463,17 @@ it once: a used-up window stops the run at once and names the reset; anything el
 1302 concurrency limit) gets the usual backoff. What a full window reads has not been seen
 yet (exhausted() takes >= 100%). Found in yetone/magpie 2026-12-10, probed with our key.
 
+**Paid capacity line:** `scripts/capacity.py brief` runs at SessionStart. It prints one
+`PAID CAPACITY` line when the GLM week is more than 10 points behind the share of the week
+gone, when a GLM window is used up, or when the Ollama allowance is more than $5 behind
+pace; silent otherwise. `fanout_nudge.py` and `doc_nudge.py` (both GLM routes) append the
+GLM part. One read of both plans is cached for an hour in
+`~/Library/Caches/agent-smith/capacity.json`; the nudges read only the cache and say nothing
+once it is 6 hours old. Why: on 2026-12-10 both plans sat near idle (~30 GLM calls in 30
+days, no Ollama Cloud run since September) with GLM already the default route; nothing
+showed the numbers at the moment of choosing. `python3 "$SKILL/scripts/capacity.py"` gives
+both plans in full.
+
 **`--backend gemini-cli` is a separate, already-paid lane** — it runs on Josh's OAuth login
 against the Pro subscription above, so it spends something already bought rather than the
 free API tier. Reach for it when the free API is slow or 429ing. Text-only: pipe file
