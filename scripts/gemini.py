@@ -807,9 +807,9 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
         sys.exit(1)
     except TimeoutError:
         # A READ timeout lands here (a connect timeout is a URLError, below). Until 2026-12-13
-        # it escaped as a raw traceback. Measured that day: with only ~8 GiB of free RAM,
-        # Ollama held the Qwen4 load for 20 min while it waited to unload the claude-mem
-        # observer (llama3.2:3b-obs), which never went idle; `ollama ps` showed it "Stopping...".
+        # it escaped as a raw traceback. Measured that day, twice (8.0 and 22.6 GiB free RAM):
+        # Ollama held the Qwen4 load while it waited to unload the claude-mem observer
+        # (llama3.2:3b-obs), which never went idle; `ollama ps` showed it "Stopping...".
         log(f"ERROR: Ollama gave no answer for '{model}' in {GEN_HTTP_TIMEOUT}s "
             "(SMITH_GEN_TIMEOUT). Check `ollama ps`.")
         if model == QWEN4_LOCAL:

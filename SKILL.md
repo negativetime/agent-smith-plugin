@@ -36,11 +36,12 @@ description: >-
 > starts at zero: run `verdict.py` on its calls. Tag gone? `ollama pull qwen4:35b-a3b &&
 > ollama create qwen4-smith:35b-a3b -f "$SKILL/ollama/Modelfile.qwen4-smith"`. Where the
 > 11-28 banner below disagrees, this one wins.
-> ⚠ **A cold call can hang.** With little free RAM, Ollama waits to unload another model
-> before loading Qwen4, and the claude-mem observer (`llama3.2:3b-obs`) is almost never idle:
-> on 12-13 the load sat 20 min and a call died at the 600 s timeout. `ollama ps` shows the
-> other model as "Stopping..."; it clears on its own, `ollama stop` forces it. Warm, a classify
-> call takes about 1 s.
+> ⚠ **A cold call can hang.** While the claude-mem observer (`llama3.2:3b-obs`) is loaded,
+> Ollama can decide to unload it before loading Qwen4, and the observer is almost never idle,
+> so the load just waits. Seen twice on 12-13, at 8.0 and at 22.6 GiB of free RAM: the load sat
+> 20 min the first time, and calls died at the 600 s timeout both times. `ollama ps` shows the
+> observer as "Stopping..."; it clears on its own, `ollama stop llama3.2:3b-obs` forces it.
+> Warm, a classify call takes about 1 s.
 >
 > ⚠ **LOCAL FLEET SHRANK 2026-11-28.** Josh removed `gpt-oss:20b`, `qwen3-vl:4b` and
 > `llama3.1:8b` from Ollama (idle since 10-03 / 09-06 / 11-09; disk was at 3 GiB). Every
