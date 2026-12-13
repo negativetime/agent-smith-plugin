@@ -67,7 +67,9 @@ DEFAULT_MODEL_BY_TAG = {
 #: The local model since 2026-12-13: Qwen4-35B-A3B on Ollama (0.40.21+), tag built from
 #: agent-smith/ollama/Modelfile.qwen4-smith (FROM qwen4:35b-a3b, num_ctx 65536, Unsloth's
 #: thinking sampling). agent-gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/
-#: docs/doc-format pass; TRANSLATE 1/15 and REVIEW 0/3 are weak (ROUTE_WARNINGS below).
+#: docs/doc-format pass; TRANSLATE 10/20 (placeholders 0/4) and REVIEW 0/4 are weak on this
+#: Ollama build (two runs 12-13; the 1/15 once quoted here was the Unsloth build's, via llama
+#: serve, a different quant). ROUTE_WARNINGS below.
 #: ~35 GB on disk; Ollama unloads it after its keep-alive, so it costs memory only while used.
 QWEN4_LOCAL = "qwen4-smith:35b-a3b"
 QWEN4_CTX = 65536          # the tag's own num_ctx (Modelfile)
@@ -453,13 +455,15 @@ MODEL_PROFILES = {
 # is a decision that belongs in SKILL.md/Claude's hands, not something to patch over
 # with a prompt clause here. Sourced from gap_report.py + verdict history.
 ROUTE_WARNINGS = {
-    # Qwen4 (2026-12-13): measured weak in agent-gym on both the Unsloth and Ollama quants.
+    # Qwen4 (2026-12-13): measured weak in agent-gym on both the Unsloth and Ollama quants. Numbers
+    # are the Ollama build's (the one routed here), one sample per repeat: sweep 12-13 11:51 x1 +
+    # confirm 12-13 14:13 x3 (L2 rows only reuse the L0 answer on these tasks, so not counted).
     (QWEN4_LOCAL, "translate"): (
-        "Qwen4 passed 1 of 15 agent-gym TRANSLATE runs (word sense, terminology, placeholder "
-        "form) — keep translate on its default, z.ai glm-5.3."
+        "Qwen4 passed 10 of 20 agent-gym TRANSLATE samples (placeholder form 0 of 4, the two "
+        "word-sense tasks 3 of 8) — keep translate on its default, z.ai glm-5.3."
     ),
     (QWEN4_LOCAL, "subagent-fanout"): (
-        "Qwen4 found 0 of 2 planted bugs in agent-gym review_precision (3 runs; no false "
+        "Qwen4 found 0 of 2 planted bugs in agent-gym review_precision in all 4 runs (no false "
         "positives). Fine for read-only lookups; for a code review or bug hunt use the "
         "default (z.ai glm-5.3) or keep it with Claude."
     ),

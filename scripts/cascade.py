@@ -32,7 +32,7 @@ RUNGS = {
            "min_max_tokens": None},
     # T1 = Qwen4-35B-A3B on Ollama since 2026-12-13 (was gpt-oss:20b until its removal
     # 11-28). Gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/docs all pass;
-    # translate 1/15 and review 0/3 are weak (route warnings in gemini.py). A thinking model:
+    # translate 10/20 and review 0/4 are weak (Ollama build, 12-13; route warnings in gemini.py). A thinking model:
     # 32000 is the gym's budget, smaller ones can end in an empty answer.
     "T1": {"backend": "ollama", "model": "qwen4-smith:35b-a3b", "local": True,
            "min_max_tokens": 32000},

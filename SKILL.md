@@ -31,7 +31,8 @@ description: >-
 > agent-gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/docs/doc-format pass.
 > In the code: `classify` defaults to it; a bare `--backend ollama` uses it again (no more
 > refusal); cascade T1 = Qwen4 and `classify` starts at T1; `BLOCKED` is empty. WEAK:
-> translate 1/15, code review 0/3 (found 0 of 2 planted bugs): both warn and keep z.ai
+> translate 10 of 20 (placeholders 0 of 4), code review 0 of 4 (found neither planted bug):
+> both warn and keep z.ai
 > `glm-5.3`. No vision suite has graded it, so `vision-prescreen` stays on Gemini. Its ledger
 > starts at zero: run `verdict.py` on its calls. Tag gone? `ollama pull qwen4:35b-a3b &&
 > ollama create qwen4-smith:35b-a3b -f "$SKILL/ollama/Modelfile.qwen4-smith"`. Where the
