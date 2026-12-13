@@ -816,8 +816,9 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
             log("  Usual cause: Ollama is waiting to unload another model (`ollama ps` shows it "
                 "'Stopping...', often the claude-mem observer llama3.2:3b-obs) before it loads "
                 "the 35 GB Qwen4, and that model never goes idle. It clears when that model "
-                "unloads; `ollama stop <that model>` forces it. Or send this call to its "
-                "cloud route with --backend gemini.")
+                "unloads; `ollama stop` does NOT clear it (it only marks the model). Stopping "
+                "that model's llama-server runner while a Qwen4 request waits does. Or send "
+                "this call to its cloud route with --backend gemini.")
         sys.exit(1)
     except urllib.error.URLError as e:
         log(f"ERROR: can't reach Ollama ({e}). Start it: `ollama serve`, then `ollama pull {model}`.")

@@ -40,7 +40,10 @@ description: >-
 > Ollama can decide to unload it before loading Qwen4, and the observer is almost never idle,
 > so the load just waits. Seen twice on 12-13, at 8.0 and at 22.6 GiB of free RAM: the load sat
 > 20 min the first time, and calls died at the 600 s timeout both times. `ollama ps` shows the
-> observer as "Stopping..."; it clears on its own, `ollama stop llama3.2:3b-obs` forces it.
+> observer as "Stopping...". It clears on its own; `ollama stop` does NOT clear it (it only
+> marks the model). What clears it at once: with the Qwen4 request already waiting, stop the
+> observer's runner process (the `llama-server` whose `--model` is the observer's blob). Qwen4
+> loads that second and the observer reloads beside it. It is claude-mem's model: ask Josh.
 > Warm, a classify call takes about 1 s.
 >
 > ⚠ **LOCAL FLEET SHRANK 2026-11-28.** Josh removed `gpt-oss:20b`, `qwen3-vl:4b` and
