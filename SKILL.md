@@ -26,6 +26,22 @@ description: >-
   it to install or configure Gemini itself.
 ---
 
+> ✅ **QWEN4 IS THE LOCAL MODEL (2026-12-13).** `qwen4-smith:35b-a3b` = Qwen4-35B-A3B on
+> Ollama (~35 GB, 65k context, a thinking model), built from `ollama/Modelfile.qwen4-smith`.
+> agent-gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/docs/doc-format pass.
+> In the code: `classify` defaults to it; a bare `--backend ollama` uses it again (no more
+> refusal); cascade T1 = Qwen4 and `classify` starts at T1; `BLOCKED` is empty. WEAK:
+> translate 1/15, code review 0/3 (found 0 of 2 planted bugs): both warn and keep z.ai
+> `glm-5.3`. No vision suite has graded it, so `vision-prescreen` stays on Gemini. Its ledger
+> starts at zero: run `verdict.py` on its calls. Tag gone? `ollama pull qwen4:35b-a3b &&
+> ollama create qwen4-smith:35b-a3b -f "$SKILL/ollama/Modelfile.qwen4-smith"`. Where the
+> 11-28 banner below disagrees, this one wins.
+> ⚠ **A cold call can hang.** With little free RAM, Ollama waits to unload another model
+> before loading Qwen4, and the claude-mem observer (`llama3.2:3b-obs`) is almost never idle:
+> on 12-13 the load sat 20 min and a call died at the 600 s timeout. `ollama ps` shows the
+> other model as "Stopping..."; it clears on its own, `ollama stop` forces it. Warm, a classify
+> call takes about 1 s.
+>
 > ⚠ **LOCAL FLEET SHRANK 2026-11-28.** Josh removed `gpt-oss:20b`, `qwen3-vl:4b` and
 > `llama3.1:8b` from Ollama (idle since 10-03 / 09-06 / 11-09; disk was at 3 GiB). Every
 > mention of them below is HISTORY, not a route. What is left locally: `llama3.2:3b` (tiny,
@@ -191,8 +207,8 @@ python3 "$SKILL/scripts/cascade.py" --report     # escalation rate per tag, from
 | rung | model | note |
 |---|---|---|
 | T0 | `llama3.2:3b` local | on NO default ladder (0.00 on gym struct_classify); reach it with `--ladder T0,T1,T2` |
-| T1 | `gpt-oss:20b` local | free/private; the observer keeps it resident |
-| T2 | z.ai `glm-5.3` | the "large" tier: a 30B+ local model cannot co-reside with the observer on 36 GB |
+| T1 | `qwen4-smith:35b-a3b` local (since 12-13; was `gpt-oss:20b`) | free/private; thinking model, so `min_max_tokens` 32000; a cold call loads ~35 GB first |
+| T2 | z.ai `glm-5.3` | the "large" tier, already paid; the first rung for every default ladder except `classify` |
 | T3 | `gemini-cli` pro | Google AI Pro login, text only |
 
 Default ladders (`LADDER_BY_TAG` in `cascade.py`) only add rungs ABOVE the route the tag already
@@ -205,7 +221,8 @@ earned, so `--cascade` never starts lower than the plain call would. Unknown tag
   (local-fleet-preflight, now enforced). Missing `ZAI_API_KEY` skips T2.
 - **SoundCheck:** cloud rungs are DROPPED from the ladder (not rerouted). An all-cloud ladder
   exits 2 with no call made. Path-based, like the plain guard.
-- **Blocked pairs** (`BLOCKED` in `cascade.py`, today `T1` + `doc-format`) are removed with no override.
+- **Blocked pairs** (`BLOCKED` in `cascade.py`) are removed with no override. Empty since
+  2026-12-13: the one block, `T1` + `doc-format`, was gpt-oss:20b's; Qwen4 passed that task.
 - **Only the winner prints.** Failed rungs are ledgered as `script: cascade-attempt`, tied to the
   winner by `cascade_id`; they stay out of the review queue, `verdict.py`, `gap_report.py` and the
   hebbian weights (a gate failure is a mechanical signal, not a verdict).
@@ -217,6 +234,11 @@ earned, so `--cascade` never starts lower than the plain call would. Unknown tag
 - Probes: `python3 -B scripts/test_cascade.py` (no model calls; 7 guards mutation-tested).
 
 ## Local fleet routing (gym-earned; evidence → [references/measured-results.md](references/measured-results.md))
+
+- **Qwen4 (`qwen4-smith:35b-a3b`) is the one strong local model since 2026-12-13.** Private or
+  offline work goes here: classify (the default), code-gen, structured extraction, grounding,
+  long private digests up to its 65k window. Not translate or code review (warnings fire).
+  The bullets below that name `gpt-oss:20b`, `gemma4`, `qwen3-coder` or `qwen3-vl` are history.
 
 - **Quality code / app builds:** `gpt-oss:20b` (12 GB) — TRUSTED code-gen/struct/edits/
   app-builds (double perfect sweep). Review watch-item: reasoning residue (commented-out
@@ -324,7 +346,8 @@ that task too and Josh should pick.
 ⚠ **The guard is path-based and cannot see prose you paste into the prompt.** That part is
 still on you. And note `--file` does NOT work for documents on a local backend (images
 only), so the local route for a SoundCheck doc is a pipe:
-`cat <path> | gemini.py --backend ollama --model gpt-oss:20b '<instruction>'`.
+`cat <path> | gemini.py --backend ollama --model qwen4-smith:35b-a3b '<instruction>'`
+(or `--backend fm`, Apple's small on-device model).
 
 Every paid-default tag auto-raises `--max-tokens` to a measured floor (**32000 since
 2026-09-05**, was 8000) if the caller left it unset or too low — a budget calibrated for one
@@ -342,7 +365,8 @@ as insurance, not spend. The table's model string also moved `glm-5.2` → `glm-
 retired 5.2 in place on 2026-08-14, so the old string had been silently running 5.3 while
 logging the wrong name into the ledger.
 
-`--backend ollama --model gpt-oss:20b` is the explicit local override for `code-draft` —
+`--backend ollama --model qwen4-smith:35b-a3b` is the explicit local override for `code-draft`
+(gym code-gen 15/15; it was `gpt-oss:20b` until that model was removed 11-28) —
 local stays free/private, just no longer the silent default. ⚠ The `qwen3-coder:30b` and
 `gemma4:26b` overrides named here until 2026-09-22 are both REMOVED; pulling them back is a
 download, not a flag.

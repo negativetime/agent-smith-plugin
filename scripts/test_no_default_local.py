@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Regression test: no silent default local model after the 2026-11-28 removal.
 
+UPDATED 2026-12-13: Qwen4 (gemini.QWEN4_LOCAL) passed agent-gym and is the default again, so
+section 1 now pins "a bare call asks for Qwen4, never a removed model" instead of "refuses".
+
 gpt-oss:20b, qwen3-vl:4b and llama3.1:8b were deleted from Ollama on 2026-11-28. Before
 that, a bare `--backend ollama` call defaulted to gpt-oss:20b, the witness defaulted to it
 too, and two tags routed to the removed models. Every one of those would now ask Ollama
@@ -13,6 +16,7 @@ Pure stdlib, no model calls.
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import sys
 import urllib.request
@@ -51,17 +55,26 @@ gemini.urllib.request.urlopen = _no_network
 os.environ.pop("OLLAMA_MODEL", None)
 os.environ.pop("SMITH_WITNESS_MODEL", None)
 
-# 1. bare call_ollama refuses, before the network
-code = None
-err = io.StringIO()
-with contextlib.redirect_stderr(err):
+# 1. a bare call_ollama uses the gym-gated default (Qwen4 since 2026-12-13; it refused from
+#    11-28 to 12-13 because only the 3B was left) and never a removed model
+sent = []
+
+
+def _capture(req, *a, **k):
+    sent.append(json.loads(req.data.decode()))
+    raise AssertionError("network call made")
+
+
+gemini.urllib.request.urlopen = _capture
+with contextlib.redirect_stderr(io.StringIO()):
     try:
         gemini.call_ollama("hi", None, 0.0, None, None)
-    except SystemExit as e:
-        code = e.code
-check(code == 2, f"call_ollama with no model exits 2 (got {code})")
-check(calls == [], "call_ollama with no model makes no network call")
-check("--model" in err.getvalue(), "the error names --model")
+    except (AssertionError, SystemExit, Exception):
+        pass
+check(len(sent) == 1 and sent[0]["model"] == gemini.QWEN4_LOCAL,
+      f"bare call_ollama asks for {gemini.QWEN4_LOCAL} ({[s.get('model') for s in sent]})")
+check(gemini.QWEN4_LOCAL not in REMOVED, "the default is not a removed model")
+gemini.urllib.request.urlopen = _no_network
 
 # 2. OLLAMA_MODEL still works as the model source (it reaches the network = our fake)
 os.environ["OLLAMA_MODEL"] = "llama3.2:3b"

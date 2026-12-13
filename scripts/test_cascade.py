@@ -44,14 +44,24 @@ check(gemini._agentic_gate("I have created the file as requested.") == "agentic-
       "gate: agentic non-answer is caught")
 
 # ---- ladder --------------------------------------------------------------------------
-check(cascade.build_ladder("classify") == ["T2", "T3"], "ladder: classify starts at T2 (T0 failed gym struct_classify; T1 gpt-oss removed 2026-11-28)")
-check(all("T1" not in cascade.build_ladder(t) for t in cascade.LADDER_BY_TAG),
-      "ladder: no default ladder routes to the removed T1 (gpt-oss:20b)")
+check(cascade.build_ladder("classify") == ["T1", "T2", "T3"],
+      "ladder: classify starts at T1 = Qwen4 since 2026-12-13 (gym struct_classify 10/10)")
+check(cascade.RUNGS["T1"]["model"] == gemini.QWEN4_LOCAL and cascade.RUNGS["T1"]["local"],
+      "rung: T1 is the local Qwen4 tag gemini.py defaults to")
+check(cascade.RUNGS["T1"]["min_max_tokens"] >= 32000,
+      "rung: T1 (a thinking model) gets the gym's 32000-token budget")
+check(all(cascade.build_ladder(t)[0] == "T2" for t in cascade.LADDER_BY_TAG if t != "classify"),
+      "ladder: every other default ladder still starts at T2 (GLM's earned, paid default)")
 check(cascade.build_ladder("classify", explicit="T0,T1,T2") == ["T0", "T1", "T2"], "ladder: T0 still reachable explicitly")
 check(cascade.build_ladder("never-heard-of-it") == ["T2", "T3"], "ladder: unknown tag starts at T2")
 check(cascade.build_ladder("code-draft", start="T3") == ["T3"], "ladder: --start drops lower rungs")
 check(cascade.build_ladder("x", explicit="t1,t2") == ["T1", "T2"], "ladder: explicit, case-folded")
-check(cascade.build_ladder("doc-format", explicit="T1,T2") == ["T2"], "ladder: blocked (T1, doc-format) removed")
+check(cascade.build_ladder("doc-format", explicit="T1,T2") == ["T1", "T2"],
+      "ladder: (T1, doc-format) no longer blocked: the block was gpt-oss's, Qwen4 passed the doc tasks")
+_saved = set(cascade.BLOCKED)
+cascade.BLOCKED.add(("T1", "doc-format"))
+check(cascade.build_ladder("doc-format", explicit="T1,T2") == ["T2"], "ladder: a BLOCKED pair is still removed")
+cascade.BLOCKED.clear(); cascade.BLOCKED.update(_saved)
 for bad in ("T9", "T1,T1", ""):
     try:
         cascade.build_ladder("x", explicit=bad)

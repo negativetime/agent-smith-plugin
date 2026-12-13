@@ -64,6 +64,16 @@ DEFAULT_MODEL_BY_TAG = {
 # equivalent), so it's never in this table. Source: usage ledger verdicts (usage_report.py)
 # + SKILL.md gym-trust notes as of 2026-07-27. Add a tag here only once it has a real
 # good/bad split backing it — this is a routing fix, not a place to guess.
+#: The local model since 2026-12-13: Qwen4-35B-A3B on Ollama (0.40.21+), tag built from
+#: agent-smith/ollama/Modelfile.qwen4-smith (FROM qwen4:35b-a3b, num_ctx 65536, Unsloth's
+#: thinking sampling). agent-gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/
+#: docs/doc-format pass; TRANSLATE 1/15 and REVIEW 0/3 are weak (ROUTE_WARNINGS below).
+#: ~35 GB on disk; Ollama unloads it after its keep-alive, so it costs memory only while used.
+QWEN4_LOCAL = "qwen4-smith:35b-a3b"
+QWEN4_CTX = 65536          # the tag's own num_ctx (Modelfile)
+QWEN4_MODELFILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                               "ollama", "Modelfile.qwen4-smith")
+
 DEFAULT_LOCAL_FOR_TAG = {
     # doc-format REMOVED from this table 2026-09-22: qwen3-coder:30b was its last local
     # route and the weights are gone (Josh, unused since 2026-09-09). gpt-oss:20b is a
@@ -71,7 +81,11 @@ DEFAULT_LOCAL_FOR_TAG = {
     # local model left to point at. Falling through to the Gemini default is CORRECT,
     # not a regression: gemini-pro is doc-format's earned route (5-streak, LIGHT REVIEW).
     # Re-add a local entry only after one passes an agent-gym doc-format task.
-    "classify": "llama3.2:3b",             # 1g/0b
+    # classify: llama3.2:3b (1g/0b in the ledger, but 0.00 on agent-gym struct_classify) until
+    # 2026-12-13, now Qwen4-35B-A3B on Ollama: struct_classify 10/10 and struct_invoice OK in
+    # every gym run (llama serve sweep + x3, Ollama sweep). Still local and free; its ledger
+    # record starts at zero, so verdict its runs.
+    "classify": QWEN4_LOCAL,
     # 2026-11-28: Josh removed gpt-oss:20b, qwen3-vl:4b and llama3.1:8b from Ollama (idle
     # since 10-03 / 09-06 / 11-09; disk at 3 GiB). Their two entries went with them:
     # vision-prescreen (qwen3-vl:4b, 3g/0b TRUSTED) now falls through to the Gemini default
@@ -384,9 +398,9 @@ def enforce_soundcheck_guard(args):
     # stdin is the one that actually works: it is appended to the prompt as input data.
     log("  Route it locally instead — pipe the content rather than using --file, which is "
         "images-only on local backends:")
-    log("    cat <path> | gemini.py --backend fm 'your instruction'   (on-device Apple model)")
-    log("  (gpt-oss:20b, the old local route here, was removed 2026-11-28; `ollama list` "
-        "shows what is left.)")
+    log(f"    cat <path> | gemini.py --backend ollama --model {QWEN4_LOCAL} 'your instruction'"
+        "   (Qwen4 35B on this Mac, the strong local model)")
+    log("    cat <path> | gemini.py --backend fm 'your instruction'   (on-device Apple model, small)")
     log("  Use a BARE model tag; a :cloud suffix is NOT local. For questions about the SC "
         "corpus itself, the soundcheck-helper MCP answers on-device.")
     sys.exit(2)
@@ -439,6 +453,16 @@ MODEL_PROFILES = {
 # is a decision that belongs in SKILL.md/Claude's hands, not something to patch over
 # with a prompt clause here. Sourced from gap_report.py + verdict history.
 ROUTE_WARNINGS = {
+    # Qwen4 (2026-12-13): measured weak in agent-gym on both the Unsloth and Ollama quants.
+    (QWEN4_LOCAL, "translate"): (
+        "Qwen4 passed 1 of 15 agent-gym TRANSLATE runs (word sense, terminology, placeholder "
+        "form) — keep translate on its default, z.ai glm-5.3."
+    ),
+    (QWEN4_LOCAL, "subagent-fanout"): (
+        "Qwen4 found 0 of 2 planted bugs in agent-gym review_precision (3 runs; no false "
+        "positives). Fine for read-only lookups; for a code review or bug hunt use the "
+        "default (z.ai glm-5.3) or keep it with Claude."
+    ),
     ("gpt-oss:20b", "doc-format"): (
         "gpt-oss:20b scored 0 good / 3 bad on doc-format in the usage ledger — SKILL.md "
         "recommends gemini-pro or gemma4:26b for this shape instead."
@@ -728,14 +752,10 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
     think: None leaves the model's default; True/False or a level is sent as Ollama's `think`
     field. Added 2026-09-11 for deepseek-v4.1-flash, whose thinking loops forever at
     temperature 0 on a dense spec and which passes the same spec in 1.1s with it off."""
-    model = model or os.environ.get("OLLAMA_MODEL")
-    if not model:
-        # No default since 2026-11-28: gpt-oss:20b (the old default) was removed, and the
-        # only local text model left is llama3.2:3b, which scored 0.00 on agent-gym struct
-        # tasks. Silently swapping it in would degrade every bare call, so fail loudly.
-        log("ERROR: --backend ollama needs --model (or OLLAMA_MODEL): no default local model "
-            "since gpt-oss:20b was removed 2026-11-28. Installed: `ollama list`.")
-        sys.exit(2)
+    # Default restored 2026-12-13: Qwen4 (QWEN4_LOCAL), gym-gated. From 11-28 to 12-13 a bare
+    # call refused, because the only local text model left was llama3.2:3b (0.00 on agent-gym
+    # struct tasks) and swapping it in would have degraded every bare call silently.
+    model = model or os.environ.get("OLLAMA_MODEL") or QWEN4_LOCAL
     msgs = []
     if system:
         msgs.append({"role": "system", "content": system})
@@ -758,7 +778,11 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
     # measured 2026-07-12: KV cost at 131k is negligible on MXFP4 MoE, 3/3 needle recall
     # at 52k tokens).
     est = len(prompt) // 3 + (len(system) // 3 if system else 0) + (max_tokens or 4096) + 512
-    if est > 8192:
+    # The Qwen4 tag carries num_ctx 65536 in its Modelfile. Asking for LESS would make Ollama
+    # reload the 35 GB model at a smaller window and could cut a thinking answer short, so for
+    # it only a bigger window is ever requested (2026-12-13).
+    floor = QWEN4_CTX if model == QWEN4_LOCAL else 8192
+    if est > floor:
         ctx = 16384
         while ctx < est and ctx < 131072:
             ctx *= 2
@@ -775,7 +799,25 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
             resp = json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         msg = e.read().decode("utf-8", "replace")
-        log(f"ERROR: Ollama HTTP {e.code}: {msg[:300]}. Is '{model}' pulled? Try: ollama pull {model}")
+        if model == QWEN4_LOCAL:
+            log(f"ERROR: Ollama HTTP {e.code}: {msg[:300]}. '{model}' is a derived tag: "
+                f"ollama pull qwen4:35b-a3b && ollama create {model} -f {QWEN4_MODELFILE}")
+        else:
+            log(f"ERROR: Ollama HTTP {e.code}: {msg[:300]}. Is '{model}' pulled? Try: ollama pull {model}")
+        sys.exit(1)
+    except TimeoutError:
+        # A READ timeout lands here (a connect timeout is a URLError, below). Until 2026-12-13
+        # it escaped as a raw traceback. Measured that day: with only ~8 GiB of free RAM,
+        # Ollama held the Qwen4 load for 20 min while it waited to unload the claude-mem
+        # observer (llama3.2:3b-obs), which never went idle; `ollama ps` showed it "Stopping...".
+        log(f"ERROR: Ollama gave no answer for '{model}' in {GEN_HTTP_TIMEOUT}s "
+            "(SMITH_GEN_TIMEOUT). Check `ollama ps`.")
+        if model == QWEN4_LOCAL:
+            log("  Usual cause: Ollama is waiting to unload another model (`ollama ps` shows it "
+                "'Stopping...', often the claude-mem observer llama3.2:3b-obs) before it loads "
+                "the 35 GB Qwen4, and that model never goes idle. It clears when that model "
+                "unloads; `ollama stop <that model>` forces it. Or send this call to its "
+                "cloud route with --backend gemini.")
         sys.exit(1)
     except urllib.error.URLError as e:
         log(f"ERROR: can't reach Ollama ({e}). Start it: `ollama serve`, then `ollama pull {model}`.")
@@ -2463,9 +2505,11 @@ def main():
             # vision needs a vision model: auto-pick qwen3-vl:4b when images are present
             # (was gemma4:26b until 2026-08-16 — weights removed; and the vision-v1 suite
             # scored qwen3-vl:4b 100% vs gemma4's 80% with 4 invented fields anyway)
-            # (no auto-pick since 2026-11-28: qwen3-vl:4b and gpt-oss:20b were removed;
-            # call_ollama refuses a bare call, so this label only names what was asked for)
-            model_eff = args.model or os.environ.get("OLLAMA_MODEL") or "unset"
+            # (no vision auto-pick since 2026-11-28: qwen3-vl:4b was removed. Since 12-13 a
+            # bare call resolves to QWEN4_LOCAL exactly as call_ollama does, so the ledger,
+            # route warnings and verdicts name the real model. Qwen4 reads images too, but no
+            # vision suite has graded it yet: vision-prescreen stays on its Gemini default.)
+            model_eff = args.model or os.environ.get("OLLAMA_MODEL") or QWEN4_LOCAL
         elif args.backend == "openai":
             model_eff = args.model or "unset"
         else:

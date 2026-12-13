@@ -30,8 +30,12 @@ import sys
 RUNGS = {
     "T0": {"backend": "ollama", "model": "llama3.2:3b", "local": True,
            "min_max_tokens": None},
-    "T1": {"backend": "ollama", "model": "gpt-oss:20b", "local": True,
-           "min_max_tokens": 8192},
+    # T1 = Qwen4-35B-A3B on Ollama since 2026-12-13 (was gpt-oss:20b until its removal
+    # 11-28). Gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/docs all pass;
+    # translate 1/15 and review 0/3 are weak (route warnings in gemini.py). A thinking model:
+    # 32000 is the gym's budget, smaller ones can end in an empty answer.
+    "T1": {"backend": "ollama", "model": "qwen4-smith:35b-a3b", "local": True,
+           "min_max_tokens": 32000},
     "T2": {"backend": "openai", "model": "glm-5.3", "local": False,
            "base_url": "zai-coding", "min_max_tokens": 32000, "needs_env": "ZAI_API_KEY"},
     "T3": {"backend": "gemini-cli", "model": "pro", "local": False,
@@ -45,9 +49,11 @@ RUNGS = {
 LADDER_BY_TAG = {
     # Not T0: llama3.2:3b scored 0.00 on agent-gym struct_classify/struct_invoice (2026-10-21),
     # and the gates are mechanical, so a wrong-but-non-empty T0 answer would pass without ever
-    # escalating. These two started at T1 until 2026-11-28, when gpt-oss:20b was removed; they
-    # now start at T2 like the rest. T0/T1 stay reachable via --ladder.
-    "classify":        ["T2", "T3"],
+    # escalating. classify starts at T1 again since 2026-12-13 (Qwen4: struct_classify 10/10
+    # in every gym run; it is also gemini.py's DEFAULT_LOCAL_FOR_TAG for classify). The rest
+    # start at T2 because GLM is their earned, already-paid default; T1 is free but has no
+    # production verdicts yet. T0/T1 stay reachable via --ladder.
+    "classify":        ["T1", "T2", "T3"],
     "subagent-fanout": ["T2", "T3"],
     "code-draft":      ["T2", "T3"],
     "long-digest":     ["T2", "T3"],
@@ -57,9 +63,11 @@ LADDER_BY_TAG = {
 }
 DEFAULT_LADDER = ["T2", "T3"]
 
-# gpt-oss:20b is a measured Route BLOCK for doc-format (0g/3b, the silent proper-noun
-# mutation). A ladder must never route a shape onto a blocked rung, whatever it was told.
-BLOCKED = {("T1", "doc-format")}
+# A ladder must never route a shape onto a blocked rung, whatever it was told. Empty since
+# 2026-12-13: the one block, (T1, doc-format), was gpt-oss:20b's measured 0g/3b (the silent
+# proper-noun mutation). T1 is Qwen4 now, which passed doc_fidelity_html_long (the task that
+# caught gpt-oss) in every gym run, so the block described a model that is gone.
+BLOCKED: set = set()
 
 LOAD_FACTOR = 1.5          # local-fleet-preflight: go cloud above ~1.5x cores
 
