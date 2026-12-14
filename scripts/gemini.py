@@ -223,6 +223,18 @@ def _is_ollama_cloud_tag(model):
     return tag == "cloud" or tag.endswith("-cloud")
 
 
+#: The music switch (2026-12-13): `music on` / `heavy music on` writes this file, and while it
+#: exists no local model may run on this Mac. The heavy queue holds its local-model jobs on the
+#: same file ($HEAVY_DIR for the tests).
+MUSIC_SWITCH = os.path.join(os.environ.get("HEAVY_DIR") or os.path.expanduser("~/.claude/heavy"), "MUSIC")
+
+
+def music_blocks(model):
+    """True when music mode is on and this Ollama model would run on this Mac (a cloud tag runs
+    on Ollama's servers, so it is not blocked)."""
+    return os.path.exists(MUSIC_SWITCH) and not _is_ollama_cloud_tag(model)
+
+
 def _cloud_route(backend, model):
     """True when the resolved route leaves this machine."""
     if backend in ("gemini", "gemini-cli", "openai"):
@@ -760,6 +772,15 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
     # call refused, because the only local text model left was llama3.2:3b (0.00 on agent-gym
     # struct tasks) and swapping it in would have degraded every bare call silently.
     model = model or os.environ.get("OLLAMA_MODEL") or QWEN4_LOCAL
+    if music_blocks(model):
+        # Checked here, at the one place every local call passes (a tag's default, --backend
+        # ollama, a cascade rung, the weak-labeller), and before the request: a 35 GB model
+        # loading under Logic is exactly what the switch is for.
+        log(f"ERROR: music mode is on ({MUSIC_SWITCH}): no local model runs on this Mac, so "
+            f"'{model}' was not called. Send this call to a cloud route "
+            "(--backend openai --base-url zai-coding --model glm-5.3 is flat-rate), "
+            "or wait for `music off`.")
+        sys.exit(1)
     msgs = []
     if system:
         msgs.append({"role": "system", "content": system})

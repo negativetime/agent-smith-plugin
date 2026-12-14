@@ -668,7 +668,23 @@ MAX_GEN_TOKENS = 1600  # one tool call + a full file; caps temp-0 repetition loo
 THINK = None
 
 
+#: The music switch (2026-12-13): while this file exists no local model runs on this Mac.
+#: Same file as gemini.py's MUSIC_SWITCH and the heavy queue's ($HEAVY_DIR for the tests).
+MUSIC_SWITCH = os.path.join(os.environ.get("HEAVY_DIR") or os.path.expanduser("~/.claude/heavy"), "MUSIC")
+
+
+def music_blocks(model):
+    """True when music mode is on and this Ollama model would run on this Mac. A cloud tag
+    (`name:cloud`, `name:size-cloud`) runs on Ollama's servers and is not blocked."""
+    tag = str(model or "").rpartition(":")[2] if ":" in str(model or "") else ""
+    return os.path.exists(MUSIC_SWITCH) and not (tag == "cloud" or tag.endswith("-cloud"))
+
+
 def chat(model, messages, num_ctx, tools=True):
+    if music_blocks(model):
+        sys.exit(f"ERROR: music mode is on ({MUSIC_SWITCH}): no local model runs on this Mac, so "
+                 f"'{model}' was not called. Use a cloud route (--backend openai --base-url "
+                 f"zai-coding --model glm-5.3 is flat-rate), or wait for `music off`.")
     payload = {"model": model, "messages": messages, "stream": False,
                "options": {"temperature": 0, "num_ctx": num_ctx,
                            "num_predict": MAX_GEN_TOKENS}}

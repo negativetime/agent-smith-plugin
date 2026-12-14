@@ -244,6 +244,11 @@ earned, so `--cascade` never starts lower than the plain call would. Unknown tag
   offline work goes here: classify (the default), code-gen, structured extraction, grounding,
   long private digests up to its 65k window. Not translate or code review (warnings fire).
   The bullets below that name `gpt-oss:20b`, `gemma4`, `qwen3-coder` or `qwen3-vl` are history.
+- **Music switch (2026-12-13).** While `~/.claude/heavy/MUSIC` exists (`music on`, the heavy
+  queue's switch) no local model runs: `gemini.py`'s `call_ollama` and `smith_agent.py`'s `chat`
+  exit 1 before any request and name the cloud route. A cloud tag still goes out. Send the call
+  to `--backend openai --base-url zai-coding --model glm-5.3`, or wait for `music off`. Never
+  work around it. Probes: `scripts/test_music_switch.py`.
 
 - **Quality code / app builds:** `gpt-oss:20b` (12 GB) — TRUSTED code-gen/struct/edits/
   app-builds (double perfect sweep). Review watch-item: reasoning residue (commented-out
