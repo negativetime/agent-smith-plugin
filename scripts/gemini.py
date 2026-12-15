@@ -81,6 +81,96 @@ QWEN4_LOCAL = "qwen4-smith:35b-a3b"
 #: the harness or the page. Qwen4 scored 91%/12 (tall 87%). An image on an explicit local call
 #: goes here; text stays on QWEN4_LOCAL; vision-prescreen is NOT routed here (see below).
 VISION_LOCAL = "qwen3-vl:4b"
+
+#: Tall images are cut into overlapping page-sized parts before a LOCAL vision call (Josh 12-14:
+#: "try tiling tall captures for local vision"). Why: the re-pulled qwen3-vl:4b read the vision
+#: suite's 1275x5625 page at 70% with three small-text misreads every run, while page-sized
+#: images were 60/60. Cropping uses macOS `sips` (pixel-identical to a Pillow crop, checked
+#: 12-14); without it the image is sent whole and a line says so. --no-tile turns it off.
+TILE_RATIO = 2.0      # cut when height > TILE_RATIO x width
+TILE_ASPECT = 1.4     # each part is width x round(width * 1.4): about a page
+TILE_OVERLAP = 0.12   # share of a part repeated at the top of the next, so no line is cut in two
+TILE_MAX = 16         # more parts than this: sent whole, with a warning to crop by hand
+IMG_TOKENS_UNKNOWN = 3000   # per image whose size could not be read
+
+
+def _image_size(path):
+    """(width, height) from macOS sips, or None (no sips, unreadable file)."""
+    try:
+        out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path],
+                             capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    w = re.search(r"pixelWidth:\s*(\d+)", out)
+    h = re.search(r"pixelHeight:\s*(\d+)", out)
+    return (int(w.group(1)), int(h.group(1))) if w and h else None
+
+
+def _tile_plan(w, h):
+    """(part height, [top offsets]) for a w x h image; offsets is [] when it is not tall.
+    Neighbours share TILE_OVERLAP of a part. Two sips quirks, both silent (exit 0), measured
+    12-14 on a 1275x5625 page against Pillow crops: --cropOffset 0 0 is taken as NO offset and
+    crops the MIDDLE (rows 1920 on), and a crop that reaches the bottom edge returns the whole
+    image (offset 3839 crops, 3840 does not). So the first part starts at row 1 and the last
+    ends one row above the bottom: the top and bottom pixel rows, page margin, are not sent."""
+    if w <= 0 or h <= TILE_RATIO * w:
+        return 0, []
+    th = round(w * TILE_ASPECT)
+    step = max(1, th - round(th * TILE_OVERLAP))
+    last = h - th - 1
+    starts = [y for y in range(1, last, step)]
+    if not starts or starts[-1] != last:
+        starts.append(last)
+    return th, starts
+
+
+def local_images(paths, tile=True):
+    """Read image files for a LOCAL vision call. Returns (base64 list, estimated image tokens,
+    prompt note). A tall image becomes its parts, top to bottom, as PNG crops; the note tells
+    the model they are one page, and must go in front of the prompt. Tokens are estimated at
+    one per 28x28 pixels (generous for Qwen-VL's 32x32), so the context window is sized for
+    the images too, not just the text."""
+    b64, tokens, notes = [], 0, []
+    with tempfile.TemporaryDirectory() as tmp:
+        for n, fp in enumerate(paths):
+            size = _image_size(fp)
+            th, starts = _tile_plan(*size) if (tile and size) else (0, [])
+            if len(starts) > TILE_MAX:
+                log(f"[vision] {os.path.basename(fp)} would need {len(starts)} parts (> {TILE_MAX}): "
+                    f"sent whole; crop it by hand for a reliable read")
+                starts = []
+            parts = []
+            for k, y in enumerate(starts):
+                out = os.path.join(tmp, f"{n}-{k}.png")
+                try:
+                    r = subprocess.run(["sips", "-s", "format", "png", "-c", str(th), str(size[0]),
+                                        "--cropOffset", str(y), "0", fp, "--out", out],
+                                       capture_output=True, timeout=60)
+                except (OSError, subprocess.SubprocessError):
+                    r = None
+                if r is None or r.returncode != 0 or _image_size(out) != (size[0], th):
+                    log(f"[vision] could not cut {os.path.basename(fp)}: sent whole")
+                    parts = []
+                    break
+                parts.append(out)
+            if parts:
+                for out in parts:
+                    with open(out, "rb") as fh:
+                        b64.append(base64.b64encode(fh.read()).decode())
+                tokens += len(parts) * size[0] * th // 784
+                notes.append(f"{os.path.basename(fp)} is one tall page ({size[0]}x{size[1]} px) cut top "
+                             f"to bottom into {len(parts)} overlapping parts, sent in order. Read them as "
+                             f"ONE continuous page; a line near a cut can appear in two parts, count it once.")
+                log(f"[vision] {os.path.basename(fp)}: {size[0]}x{size[1]} cut into {len(parts)} "
+                    f"parts of {size[0]}x{th}")
+                continue
+            if tile and size is None:
+                log(f"[vision] could not read the size of {os.path.basename(fp)} (no sips?): sent whole")
+            with open(fp, "rb") as fh:
+                b64.append(base64.b64encode(fh.read()).decode())
+            tokens += size[0] * size[1] // 784 if size else IMG_TOKENS_UNKNOWN
+    note = ("Note: " + " ".join(notes) + "\n\n") if notes else ""
+    return b64, tokens, note
 QWEN4_CTX = 65536          # the tag's own num_ctx (Modelfile)
 QWEN4_MODELFILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                "ollama", "Modelfile.qwen4-smith")
@@ -360,7 +450,7 @@ def _unique_batch_names(items):
     return names
 
 
-def _batch_generate(args, prompt, system, temperature, model, images):
+def _batch_generate(args, prompt, system, temperature, model, images, image_tokens=0):
     """One batch item on whichever backend --batch was pointed at.
 
     Kept as a single helper so the primary and the --consensus model always take the
@@ -372,7 +462,7 @@ def _batch_generate(args, prompt, system, temperature, model, images):
                                   args.max_tokens, args.base_url,
                                   reasoning_effort=_zai_effort(args))
     return call_ollama(prompt, system, temperature, model, args.max_tokens, images,
-                       think=_think_value(args.think))
+                       think=_think_value(args.think), image_tokens=image_tokens)
 
 
 def enforce_batch_cost_guard(items, backend, model, consensus, base_url, allow_metered):
@@ -787,7 +877,8 @@ def _local_needs_images_but_has_none(entry, files):
     return True
 
 
-def call_ollama(prompt, system, temperature, model, max_tokens, images=None, think=None):
+def call_ollama(prompt, system, temperature, model, max_tokens, images=None, think=None,
+                image_tokens=0):
     """Local model via Ollama (http://localhost:11434). Free, unlimited, offline.
     images: optional list of base64-encoded image bytes (needs a vision model: VISION_LOCAL).
     think: None leaves the model's default; True/False or a level is sent as Ollama's `think`
@@ -827,7 +918,10 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
     # headroom, round up to a power-of-two step, cap at 131072 (gpt-oss:20b native;
     # measured 2026-07-12: KV cost at 131k is negligible on MXFP4 MoE, 3/3 needle recall
     # at 52k tokens).
-    est = len(prompt) // 3 + (len(system) // 3 if system else 0) + (max_tokens or 4096) + 512
+    # image_tokens (local_images' estimate) since 2026-12-14: four page-sized parts of a tall
+    # capture are ~11k tokens, more than the 8192 floor, and a short window drops their start.
+    est = (len(prompt) // 3 + (len(system) // 3 if system else 0) + (max_tokens or 4096) + 512
+           + (image_tokens or 0))
     # The Qwen4 tag carries num_ctx 65536 in its Modelfile. Asking for LESS would make Ollama
     # reload the 35 GB model at a smaller window and could cut a thinking answer short, so for
     # it only a bigger window is ever requested (2026-12-13).
@@ -2045,17 +2139,17 @@ def run_batch(args, prompt):
         try:
             if not os.path.exists(path):
                 raise RuntimeError("file not found")
-            images, item_prompt = None, prompt
+            images, item_prompt, img_tokens = None, prompt, 0
             if path.lower().endswith(IMG_EXTS):
                 if os.path.getsize(path) > 20_000_000:
                     raise RuntimeError("image too large (>20MB)")
-                with open(path, "rb") as fh:
-                    images = [base64.b64encode(fh.read()).decode()]
+                images, img_tokens, note = local_images([path], tile=not args.no_tile)
+                item_prompt = note + prompt
             else:
                 with open(path, "r", errors="replace") as fh:
                     item_prompt = f"{prompt}\n\n--- {base} ---\n{fh.read(24_000)}"
             text = _batch_generate(args, item_prompt, sys_primary, temperature, model,
-                                   images)
+                                   images, img_tokens)
             # ⚠ An empty answer is a FAILURE, not a success. Measured 2026-09-06: a
             # 10-image vision prescreen wrote four 0-byte files and still reported
             # {"batch": 10, "ok": 10, "failed": []}. gym.py already treats gen-empty as
@@ -2067,7 +2161,7 @@ def run_batch(args, prompt):
             out_path = os.path.join(out_dir, base + ".out.txt")
             if consensus:
                 text2 = _batch_generate(args, item_prompt, sys_consensus, temperature,
-                                        consensus, images)
+                                        consensus, images, img_tokens)
                 a_path = os.path.join(out_dir, base + ".A.txt")
                 b_path = os.path.join(out_dir, base + ".B.txt")
                 if _outputs_agree(text, text2):
@@ -2370,6 +2464,9 @@ def main():
     ap.add_argument("--gate", choices=["python"], default=None,
                     help="--cascade: extra mechanical gate. python = the output must parse "
                          "(syntax-checked, never executed).")
+    ap.add_argument("--no-tile", action="store_true", dest="no_tile",
+                    help="Local vision: send a tall image whole instead of cutting it into "
+                         "overlapping page-sized parts (the default since 2026-12-14).")
     ap.add_argument("--no-tailor", action="store_true", dest="no_tailor",
                     help="Skip auto-appended per-model corrective clauses (see MODEL_PROFILES). "
                          "Route warnings for a known-bad model+tag combo still print.")
@@ -2530,7 +2627,7 @@ def main():
     # Text-only backends: on-device Apple FM, a local Ollama model, or the OAuth'd Gemini CLI.
     # File ingest and web grounding stay on the `gemini` (API) backend, where they're free.
     if args.backend in ("fm", "ollama", "gemini-cli", "openai"):
-        images = []
+        images, img_tokens = [], 0
         if args.file:
             # Local vision: IMAGE files ride the ollama backend (VISION_LOCAL, qwen3-vl:4b)
             # — free/unlimited/private. Non-image files still need the API.
@@ -2548,8 +2645,8 @@ def main():
                 if os.path.getsize(fp) > 20_000_000:
                     log(f"ERROR: image too large (>20MB): {fp}")
                     sys.exit(2)
-                with open(fp, "rb") as fh:
-                    images.append(base64.b64encode(fh.read()).decode())
+            images, img_tokens, tile_note = local_images(args.file, tile=not args.no_tile)
+            prompt = tile_note + prompt
         if args.search and args.backend != "openai":
             log("ERROR: --search (web grounding) is on the gemini (API) backend, or "
                 "the openai backend pointed at z.ai (--base-url zai-coding).")
@@ -2578,7 +2675,8 @@ def main():
             text = call_fm(prompt, sys_eff, args.temperature)
         elif args.backend == "ollama":
             text = call_ollama(prompt, sys_eff, args.temperature, model_eff,
-                               args.max_tokens, images, think=_think_value(args.think))
+                               args.max_tokens, images, think=_think_value(args.think),
+                               image_tokens=img_tokens)
         elif args.backend == "openai":
             text = call_openai_compat(prompt, sys_eff, args.temperature, args.model,
                                       args.max_tokens, args.base_url,
