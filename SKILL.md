@@ -64,7 +64,10 @@ description: >-
 > there when EVERY `--file` is an image (a PDF still goes to Gemini). Tall images (height > 2x
 > width) are cut into overlapping page-sized parts first (`local_images`, macOS `sips`;
 > `--no-tile` opts out): untiled, this pull read the suite's 1275x5625 page at 70% with 9 invented
-> fields over 3 runs; tiled, the whole suite read 100% with 0 invented (12-15). `embed.py` embeds LOCALLY by default on embeddinggemma-2 (see
+> fields over 3 runs; tiled, the four original pages read 100% with 0 invented (12-15). On the new
+> tall WEB page (web_tall, 1280x6400) fixed cuts sliced two lines and both were misread every run,
+> so parts are now cut along blank rows: 7/8, the miss being '1Z' read as '12' in a 23-character
+> tracking code (the digit-string rule below). Whole, the same page read 3/8. `embed.py` embeds LOCALLY by default on embeddinggemma-2 (see
 > Embeddings below). Probes: `test_vision_local.py`, `test_embed_local.py`.
 
 # Gemini Offload
@@ -419,7 +422,8 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   `--backend ollama --model gpt-oss:20b` (131k ctx) for anything sensitive — that's a
   privacy call the default can't make for you.
 - **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` (local
-  `qwen3-vl:4b`, tall captures tiled automatically; 100% / 0 invented on the vision suite 12-15;
+  `qwen3-vl:4b`, tall captures cut along blank rows automatically; original 4 pages 100% / 0
+  invented, tall web page 7/8 (12-15);
   3g/0b TRUSTED before its 11-28 removal, its ledger record restarts now, so verdict it).
   Digit-string crop rule still applies. ~127M Claude context tokens of screenshots;
   local first-pass describes, Claude views only flagged shots. Digit-string crop rule applies.

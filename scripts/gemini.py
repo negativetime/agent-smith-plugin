@@ -80,7 +80,10 @@ QWEN4_LOCAL = "qwen4-smith:35b-a3b"
 #: pull scored 98%/3 with the tall page at 100%: the drop is the new pull or today's Ollama, not
 #: the harness or the page. Qwen4 scored 91%/12 (tall 87%). With TALL IMAGES TILED (below;
 #: 12-15, x3, vision/results/vision-20261215-003548.json): 100% recall, 0 invented, the tall
-#: page 100%. Images go here (vision-prescreen and explicit local calls); text stays on QWEN4_LOCAL.
+#: page 100%. On agent-gym's tall web page (web_tall, 12-15): whole 3/8, fixed cuts 6/8 (the two
+#: sliced lines), blank-row cuts 7/8 ('1Z' -> '12' in a 23-character tracking code; long codes
+#: are this model's known weak spot, see MODEL_PROFILES). Images go here (vision-prescreen and
+#: explicit local calls); text stays on QWEN4_LOCAL.
 VISION_LOCAL = "qwen3-vl:4b"
 
 #: Tall images are cut into overlapping page-sized parts before a LOCAL vision call (Josh 12-14:
