@@ -93,6 +93,8 @@ TILE_RATIO = 2.0      # cut when height > TILE_RATIO x width
 TILE_ASPECT = 1.4     # each part is width x round(width * 1.4): about a page
 TILE_OVERLAP = 0.12   # share of a part repeated at the top of the next, so no line is cut in two
 TILE_MAX = 16         # more parts than this: sent whole, with a warning to crop by hand
+TILE_SEARCH = 0.25    # look this far back (share of a part) from a part's full height for a blank row
+QUIET_T = 6           # a row "changes" when some strip pixel moves more than this (sum of R+G+B)
 IMG_TOKENS_UNKNOWN = 3000   # per image whose size could not be read
 
 
@@ -108,22 +110,69 @@ def _image_size(path):
     return (int(w.group(1)), int(h.group(1))) if w and h else None
 
 
-def _tile_plan(w, h):
-    """(part height, [top offsets]) for a w x h image; offsets is [] when it is not tall.
-    Neighbours share TILE_OVERLAP of a part. Two sips quirks, both silent (exit 0), measured
-    12-14 on a 1275x5625 page against Pillow crops: --cropOffset 0 0 is taken as NO offset and
-    crops the MIDDLE (rows 1920 on), and a crop that reaches the bottom edge returns the whole
-    image (offset 3839 crops, 3840 does not). So the first part starts at row 1 and the last
-    ends one row above the bottom: the top and bottom pixel rows, page margin, are not sent."""
+def _row_changes(path, h, tmp):
+    """How much each row differs from the row above, from a 64-px-wide strip of the image made
+    by sips (BMP, which is plain to read): ch[y] = the largest change of any strip pixel between
+    rows y-1 and y, R+G+B summed. A text line changes rows; the blank band between two lines does
+    not. None when the strip cannot be made or read (the caller then cuts at fixed heights)."""
+    out = os.path.join(tmp, "strip.bmp")
+    try:
+        r = subprocess.run(["sips", "-s", "format", "bmp", "-z", str(h), "64", path, "--out", out],
+                           capture_output=True, timeout=60)
+        d = open(out, "rb").read() if r.returncode == 0 and os.path.exists(out) else b""
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if len(d) < 54 or d[:2] != b"BM":
+        return None
+    import struct
+    off = struct.unpack("<I", d[10:14])[0]
+    w, hh = struct.unpack("<ii", d[18:26])
+    bpp, comp = struct.unpack("<HI", d[28:34])
+    if w != 64 or abs(hh) != h or bpp not in (24, 32) or comp not in (0, 3):
+        return None
+    stride, step = ((bpp * w + 31) // 32) * 4, bpp // 8
+    if len(d) < off + stride * h:
+        return None
+    rows = []
+    for y in range(h):
+        ry = y if hh < 0 else h - 1 - y          # negative height = top-down
+        b = d[off + ry * stride: off + ry * stride + w * step]
+        rows.append([b[i] + b[i + 1] + b[i + 2] for i in range(0, w * step, step)])
+    return [0] + [max(abs(a - c) for a, c in zip(rows[y], rows[y - 1])) for y in range(1, h)]
+
+
+def _cut_plan(w, h, ch):
+    """[(top, height)] of the parts for a w x h image ([] when it is not tall), and whether any
+    cut fell back to a fixed height. Each part is at most round(w * TILE_ASPECT) high and ends in
+    a BLANK band (rows y-2..y+1 unchanged in ch) found by looking back up to TILE_SEARCH of a part
+    from its full height; the next part starts on that row, so no line of text is split. Why:
+    on agent-gym's web_tall page (12-15) fixed cuts sliced two lines and qwen3-vl:4b misread
+    exactly those two every run (Q->O, 1Z->12) although the next part showed them whole; with
+    the cuts moved clear it read 8/8. Where no blank band is near (a photo, ch None), the part
+    is cut at full height and the next one starts TILE_OVERLAP earlier, as before 12-15.
+    sips quirks, both silent, measured 12-14 against Pillow: --cropOffset 0 0 crops the MIDDLE,
+    and a crop reaching the bottom edge returns the whole image. So the first part starts at
+    row 1 and the last ends one row above the bottom (two margin rows are not sent)."""
     if w <= 0 or h <= TILE_RATIO * w:
-        return 0, []
+        return [], False
     th = round(w * TILE_ASPECT)
-    step = max(1, th - round(th * TILE_OVERLAP))
-    last = h - th - 1
-    starts = [y for y in range(1, last, step)]
-    if not starts or starts[-1] != last:
-        starts.append(last)
-    return th, starts
+    ov = round(th * TILE_OVERLAP)
+    lo_gap = th - round(th * TILE_SEARCH)
+
+    def quiet(y):
+        return ch is not None and 2 <= y < h - 1 and max(ch[y - 1], ch[y], ch[y + 1]) <= QUIET_T
+
+    parts, top, fixed = [], 1, False
+    while (h - 1) - top > th:
+        cut = next((y for y in range(top + th, top + lo_gap - 1, -1) if quiet(y)), None)
+        if cut is None:
+            parts.append((top, th))
+            top, fixed = top + th - ov, True
+        else:
+            parts.append((top, cut - top))
+            top = cut
+    parts.append((top, (h - 1) - top))
+    return parts, fixed
 
 
 def local_images(paths, tile=True):
@@ -136,21 +185,23 @@ def local_images(paths, tile=True):
     with tempfile.TemporaryDirectory() as tmp:
         for n, fp in enumerate(paths):
             size = _image_size(fp)
-            th, starts = _tile_plan(*size) if (tile and size) else (0, [])
-            if len(starts) > TILE_MAX:
-                log(f"[vision] {os.path.basename(fp)} would need {len(starts)} parts (> {TILE_MAX}): "
+            plan, fixed = ([], False)
+            if tile and size and size[1] > TILE_RATIO * size[0]:
+                plan, fixed = _cut_plan(size[0], size[1], _row_changes(fp, size[1], tmp))
+            if len(plan) > TILE_MAX:
+                log(f"[vision] {os.path.basename(fp)} would need {len(plan)} parts (> {TILE_MAX}): "
                     f"sent whole; crop it by hand for a reliable read")
-                starts = []
+                plan = []
             parts = []
-            for k, y in enumerate(starts):
+            for k, (y, ph) in enumerate(plan):
                 out = os.path.join(tmp, f"{n}-{k}.png")
                 try:
-                    r = subprocess.run(["sips", "-s", "format", "png", "-c", str(th), str(size[0]),
+                    r = subprocess.run(["sips", "-s", "format", "png", "-c", str(ph), str(size[0]),
                                         "--cropOffset", str(y), "0", fp, "--out", out],
                                        capture_output=True, timeout=60)
                 except (OSError, subprocess.SubprocessError):
                     r = None
-                if r is None or r.returncode != 0 or _image_size(out) != (size[0], th):
+                if r is None or r.returncode != 0 or _image_size(out) != (size[0], ph):
                     log(f"[vision] could not cut {os.path.basename(fp)}: sent whole")
                     parts = []
                     break
@@ -159,12 +210,16 @@ def local_images(paths, tile=True):
                 for out in parts:
                     with open(out, "rb") as fh:
                         b64.append(base64.b64encode(fh.read()).decode())
-                tokens += len(parts) * size[0] * th // 784
+                tokens += sum(size[0] * ph for _, ph in plan) // 784
+                how = ("along blank rows" if not fixed else
+                       "mostly along blank rows; where none was found the parts overlap, so a line "
+                       "near such a cut can appear in two parts: count it once")
                 notes.append(f"{os.path.basename(fp)} is one tall page ({size[0]}x{size[1]} px) cut top "
-                             f"to bottom into {len(parts)} overlapping parts, sent in order. Read them as "
-                             f"ONE continuous page; a line near a cut can appear in two parts, count it once.")
-                log(f"[vision] {os.path.basename(fp)}: {size[0]}x{size[1]} cut into {len(parts)} "
-                    f"parts of {size[0]}x{th}")
+                             f"to bottom into {len(parts)} parts {how}, sent in order. Read them as ONE "
+                             f"continuous page.")
+                log(f"[vision] {os.path.basename(fp)}: {size[0]}x{size[1]} cut into {len(parts)} parts "
+                    f"(heights {', '.join(str(ph) for _, ph in plan)})"
+                    + ("; some cuts at fixed heights, no blank row near" if fixed else ""))
                 continue
             if tile and size is None:
                 log(f"[vision] could not read the size of {os.path.basename(fp)} (no sips?): sent whole")
