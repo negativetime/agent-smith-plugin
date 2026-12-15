@@ -59,11 +59,13 @@ description: >-
 >
 > **2026-12-13/14 the fleet grew back (agent-gym December refresh, Josh's yes per lane):**
 > `qwen4-smith:35b-a3b` is the local text model (`classify`, cascade T1, bare `--backend
-> ollama`). `qwen3-vl:4b` is back as `VISION_LOCAL` (re-pulled and scanned clean 12-14): an
-> image on `--backend ollama` picks it, and `--tag vision-prescreen` routes there when EVERY
-> `--file` is an image (a PDF still goes to Gemini). None of the refresh's models beat it on the
-> vision suite (98% recall / 3 invented vs Qwen4 91% / 12). `embed.py` embeds LOCALLY by default
-> on embeddinggemma-2 (see Embeddings below). Probes: `test_vision_local.py`, `test_embed_local.py`.
+> ollama`). `qwen3-vl:4b` is installed again as `VISION_LOCAL` (re-pulled, scanned clean 12-14):
+> an image on an explicit `--backend ollama` call picks it. ⚠ `--tag vision-prescreen` stays on
+> the Gemini default: the same-day recheck of this pull scored 92% recall with 9 invented
+> fields, all on the 1275x5625 tall page (70%, three small-text misreads every run), against
+> August's 98% / 3; the three page-sized images were 60/60 with none invented. For a tall capture
+> on the local model, crop it first. `embed.py` embeds LOCALLY by default on embeddinggemma-2 (see
+> Embeddings below). Probes: `test_vision_local.py`, `test_embed_local.py`.
 
 # Gemini Offload
 
@@ -416,9 +418,10 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   now defaults to the paid GLM Coding Plan (see DEFAULT-TO-PAID above). Route explicitly to
   `--backend ollama --model gpt-oss:20b` (131k ctx) for anything sensitive — that's a
   privacy call the default can't make for you.
-- **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` (local
-  `qwen3-vl:4b` by default again since 2026-12-14; 3g/0b TRUSTED before its 11-28 removal, its
-  ledger record restarts now, so verdict it). ~127M Claude context tokens of screenshots;
+- **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` routes to the
+  Gemini default. Local and private: `--backend ollama --file shot.png` (auto-picks
+  `qwen3-vl:4b`; page-sized shots 60/60 on the 12-14 recheck, but a very tall capture lost
+  small text, so crop tall pages; its ledger record restarts, so verdict it). ~127M Claude context tokens of screenshots;
   local first-pass describes, Claude views only flagged shots. Digit-string crop rule applies.
 - **Mechanical code boilerplate from a clear spec** (Codable conformance, enum plumbing,
   UI-label tables, test scaffolds) → bare `--tag code-draft` now defaults to the z.ai GLM

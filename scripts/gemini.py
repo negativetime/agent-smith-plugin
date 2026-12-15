@@ -74,9 +74,12 @@ DEFAULT_MODEL_BY_TAG = {
 QWEN4_LOCAL = "qwen4-smith:35b-a3b"
 #: Local vision since 2026-12-14 (Josh's yes): qwen3-vl:4b from Ollama's own library, re-pulled
 #: 12-14 (id a1b29c246319; model blob sha256 02fb4392..., projector ee8b93fa..., both clean on
-#: gguf-radar and ggufcheck, no trailing bytes). agent-gym vision suite: 98% field recall, 3
-#: invented fields, tall page 100% (August); the 12-14 refresh's Qwen4 (91%/12), Inkling
-#: (86%/19) and Nemotron (80%/26) did not beat it. Images go here, text stays on QWEN4_LOCAL.
+#: gguf-radar and ggufcheck, no trailing bytes). agent-gym vision suite, THIS pull (12-14,
+#: x3): 92% field recall, 9 invented, all on the 1275x5625 tall page (70%: the same three
+#: small-text misreads every run); the three page-sized images 60/60 with 0 invented. August's
+#: pull scored 98%/3 with the tall page at 100%: the drop is the new pull or today's Ollama, not
+#: the harness or the page. Qwen4 scored 91%/12 (tall 87%). An image on an explicit local call
+#: goes here; text stays on QWEN4_LOCAL; vision-prescreen is NOT routed here (see below).
 VISION_LOCAL = "qwen3-vl:4b"
 QWEN4_CTX = 65536          # the tag's own num_ctx (Modelfile)
 QWEN4_MODELFILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
@@ -94,11 +97,11 @@ DEFAULT_LOCAL_FOR_TAG = {
     # every gym run (llama serve sweep + x3, Ollama sweep). Still local and free; its ledger
     # record starts at zero, so verdict its runs.
     "classify": QWEN4_LOCAL,
-    # vision-prescreen: back on qwen3-vl:4b 2026-12-14 (removed 11-28 with gpt-oss:20b and
-    # llama3.1:8b, when the disk was at 3 GiB; 3g/0b TRUSTED before that). images_only: the
-    # local route takes a call only when every --file is an image; a PDF or document still
-    # needs Gemini's --file, so such a call keeps the Gemini default instead of failing.
-    "vision-prescreen": {"model": VISION_LOCAL, "images_only": True},
+    # vision-prescreen: routed to qwen3-vl:4b for a few hours on 12-14, then taken back off
+    # by the same day's recheck (92% recall, 9 invented fields, tall page 70%, against the 98%/3
+    # it was routed on), as Josh was told it would be. It keeps the Gemini default. To route it
+    # locally again add {"model": VISION_LOCAL, "images_only": True}: images_only keeps a PDF
+    # or mixed call on Gemini (_local_needs_images_but_has_none; probes in test_vision_local.py).
     # subagent-fanout (gpt-oss:20b) moved to DEFAULT_PAID_FOR_TAG on glm-5.3 on 11-28.
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
