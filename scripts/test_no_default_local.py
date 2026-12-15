@@ -22,7 +22,9 @@ import sys
 import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-REMOVED = {"gpt-oss:20b", "qwen3-vl:4b", "llama3.1:8b"}
+# qwen3-vl:4b left this set 2026-12-14: Josh had it pulled back (scanned clean) for local
+# vision, and DEFAULT_LOCAL_FOR_TAG["vision-prescreen"] names it again on purpose.
+REMOVED = {"gpt-oss:20b", "llama3.1:8b"}
 FAIL = []
 
 

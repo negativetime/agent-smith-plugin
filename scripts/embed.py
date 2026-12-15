@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""embed.py — embeddings + reranking via Cloudflare Workers AI (free tier).
+"""embed.py — embeddings on this Mac (embeddinggemma-2), reranking via Cloudflare Workers AI.
 
 The fleet had NO embedding or reranking capability until 2026-07-28: every
 retrieval question was answered by Claude reading files. This closes that gap
@@ -8,11 +8,22 @@ with two models that are free on the Workers Free plan.
     # rank a corpus against a query (the useful one)
     embed.py --rerank --query "how do I reverse a linked list" --docs notes.txt --top-k 5
 
-    # raw vectors, one JSON object per input, for your own index
+    # raw vectors, one JSON object per input, for your own index (LOCAL by default since
+    # 2026-12-14: embeddinggemma-2 on llama.cpp, 768-d, free, nothing leaves the Mac)
     embed.py --tag classify "some text" "another text"
-    embed.py --docs corpus.txt --out vectors.jsonl
+    embed.py --docs corpus.txt --out vectors.jsonl            # documents (the default)
+    embed.py --as query "what causes the northern lights?"   # a search query
+    embed.py --backend cloudflare --docs corpus.txt           # bge-m3, 1024-d (the old route)
 
-Env: CF_API_TOKEN + CF_ACCOUNT_ID. Pure stdlib.
+Local: agent-gym 2026-12-13/14 (SciFact / NFCorpus nDCG@10): embeddinggemma-2 0.851 / 0.369 at
+64 docs/s, against bge-m3 (this script's Cloudflare model, run locally) 0.644 / 0.316. Josh
+chose it 12-14. Pinned file: ggml-org/embeddinggemma-2-GGUF @ LOCAL_REVISION, BF16, blob sha256
+LOCAL_SHA256, gguf-radar + ggufcheck clean 12-14. llama.cpp's `llama serve` is started for the
+call on a free port and stopped after. ⚠ Vectors from the two backends are different spaces
+(768-d vs 1024-d): never mix them in one index, so a local failure STOPS, it does not fall
+back on its own. Each output line names its model.
+
+Env (Cloudflare only): CF_API_TOKEN + CF_ACCOUNT_ID. Pure stdlib.
 
 Verified shapes 2026-07-28:
   POST /ai/run/@cf/baai/bge-m3            {"text":[...]}  -> result.data = [[float]*1024]
@@ -22,6 +33,8 @@ Verified shapes 2026-07-28:
 import argparse
 import json
 import os
+import socket
+import subprocess
 import sys
 import time
 import urllib.error
@@ -33,6 +46,19 @@ RERANK_MODEL = "@cf/baai/bge-reranker-base"
 # can't blow the payload, then merge on score. Scores are comparable across chunks
 # because each is an independent query-document relevance, not a within-batch softmax.
 RERANK_CHUNK = 100
+
+# Local embeddings (2026-12-14). The model card's prompts, as agent-gym measured them.
+LOCAL_MODEL = "embeddinggemma-2"
+LOCAL_REPO = "ggml-org/embeddinggemma-2-GGUF"
+LOCAL_FILE = "embeddinggemma-2-BF16.gguf"
+LOCAL_REVISION = "6ea3e3a309d12a4779cfda98b8c19800d2d5da71"
+LOCAL_SHA256 = "68bae29d62fb8c7d23e98d21fd4662753ddd636e6b62b8a70dfe059a9844f216"
+LOCAL_CTX = 8192          # the gym ran it at 8192; longer inputs are clipped to it
+LOCAL_DIM = 768
+LOCAL_BATCH = 16
+PROMPTS = {"document": "title: none | text: {x}",
+           "query": "task: search result | query: {x}",
+           "raw": "{x}"}
 
 
 def log(*a):
@@ -102,6 +128,129 @@ def cf_run(model, payload):
             sys.exit(1)
 
 
+class LocalError(Exception):
+    pass
+
+
+def local_model_path():
+    """The pinned GGUF in the HF cache, or LocalError. The blob's file name is its sha256 (HF's
+    content-addressed store), so a file swapped under the same name is refused."""
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.expanduser("~/.cache/huggingface/hub")
+    link = os.path.join(hub, "models--" + LOCAL_REPO.replace("/", "--"), "snapshots",
+                        LOCAL_REVISION, LOCAL_FILE)
+    real = os.path.realpath(link)
+    if not os.path.isfile(real):
+        raise LocalError(f"{LOCAL_REPO}/{LOCAL_FILE} @ {LOCAL_REVISION[:7]} is not in the HF cache "
+                         f"({link}). Get it: hf download {LOCAL_REPO} {LOCAL_FILE} "
+                         f"--revision {LOCAL_REVISION}, then scan it (gguf-radar + ggufcheck).")
+    if os.path.basename(real) != LOCAL_SHA256:
+        raise LocalError(f"{link} resolves to {real}, not the pinned blob {LOCAL_SHA256[:12]}...: "
+                         f"refusing an unscanned file.")
+    return real
+
+
+def _free_port():
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        return sk.getsockname()[1]
+
+
+def _post(base, path, payload, timeout=600):
+    req = urllib.request.Request(base + path, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+class LocalServer:
+    """`llama serve` for one call: started on a free port, stopped on exit, crash included."""
+
+    def __init__(self):
+        self.bin = os.environ.get("SMITH_LLAMA_BIN") or os.path.expanduser("~/.local/bin/llama")
+        self.proc, self.log = None, None
+
+    def __enter__(self):
+        model = local_model_path()
+        if not os.access(self.bin, os.X_OK):
+            raise LocalError(f"no llama.cpp binary at {self.bin} (SMITH_LLAMA_BIN overrides)")
+        port = _free_port()
+        self.base = f"http://127.0.0.1:{port}"
+        logdir = os.path.expanduser("~/Library/Caches/agent-smith/embed")
+        os.makedirs(logdir, exist_ok=True)
+        self.log = os.path.join(logdir, f"server-{time.strftime('%Y%m%d-%H%M%S')}-{port}.log")
+        with open(self.log, "w") as lf:
+            self.proc = subprocess.Popen(
+                [self.bin, "serve", "-m", model, "--port", str(port), "--alias", LOCAL_MODEL,
+                 "--ctx-size", str(LOCAL_CTX), "-np", "1", "--embedding",
+                 "-b", str(LOCAL_CTX), "-ub", str(LOCAL_CTX)],
+                stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                raise LocalError(f"llama serve exited ({self.proc.returncode}) while loading; log {self.log}")
+            try:
+                with urllib.request.urlopen(self.base + "/health", timeout=2) as r:
+                    if r.status == 200:
+                        return self
+            except (urllib.error.URLError, OSError):
+                pass
+            time.sleep(0.5)
+        raise LocalError(f"llama serve not ready after 120 s; log {self.log}")
+
+    def __exit__(self, *exc):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
+        return False
+
+    def clip(self, texts):
+        """Cut texts to LOCAL_CTX tokens as the server counts them (its own /tokenize, special
+        tokens included), keeping the start; llama.cpp refuses a longer input outright. A token
+        covers at least one byte, so a text whose UTF-8 length fits is never tokenized.
+        Same rule agent-gym's embed_eval.clip was probed with (12-14)."""
+        n_special = (len(_post(self.base, "/tokenize", {"content": "a", "add_special": True})["tokens"])
+                     - len(_post(self.base, "/tokenize", {"content": "a", "add_special": False})["tokens"]))
+        keep = LOCAL_CTX - n_special
+        out, cut = [], 0
+        for t in texts:
+            if len(t.encode()) + n_special <= LOCAL_CTX:
+                out.append(t)
+                continue
+            toks = _post(self.base, "/tokenize", {"content": t, "add_special": False})["tokens"]
+            if len(toks) <= keep:
+                out.append(t)
+                continue
+            cut += 1
+            n = keep
+            while True:
+                t2 = _post(self.base, "/detokenize", {"tokens": toks[:n]})["content"]
+                if len(_post(self.base, "/tokenize", {"content": t2, "add_special": False})["tokens"]) <= keep:
+                    break
+                n -= 1
+            out.append(t2)
+        return out, cut
+
+    def embed(self, texts):
+        vecs = []
+        for i in range(0, len(texts), LOCAL_BATCH):
+            chunk = texts[i:i + LOCAL_BATCH]
+            try:
+                data = _post(self.base, "/v1/embeddings", {"model": LOCAL_MODEL, "input": chunk})["data"]
+            except urllib.error.HTTPError as e:
+                raise LocalError(f"embed batch {i // LOCAL_BATCH}: HTTP {e.code} "
+                                 f"{e.read().decode('utf-8', 'replace')[:300]}")
+            if len(data) != len(chunk):
+                raise LocalError(f"asked for {len(chunk)} vectors, got {len(data)}: refusing "
+                                 f"to emit a misaligned index")
+            data.sort(key=lambda d: d["index"])
+            vecs.extend(d["embedding"] for d in data)
+        return vecs
+
+
 def read_docs(path):
     """One document per non-blank line. Blank lines and # comments are skipped."""
     out = []
@@ -137,6 +286,40 @@ def do_rerank(args, docs, t0):
              "seconds": round(time.time() - t0, 1), "status": "ok"})
 
 
+def do_embed_local(args, texts, t0):
+    wrapped = [PROMPTS[args.as_].format(x=t) for t in texts]
+    try:
+        with LocalServer() as srv:
+            wrapped, clipped = srv.clip(wrapped)
+            vecs = srv.embed(wrapped)
+    except (LocalError, urllib.error.URLError, OSError) as e:
+        log(f"ERROR: local embedding failed: {e}\n  Nothing was written. For Cloudflare's bge-m3 "
+            f"say --backend cloudflare (a different 1024-d space: do not mix it into a local index).")
+        _ledger({"script": "embed", "backend": "local", "model": LOCAL_MODEL,
+                 "tag": args.tag or "embed", "purpose": args.purpose or f"embed {len(texts)} texts",
+                 "seconds": round(time.time() - t0, 1), "status": "error", "error": str(e)[:300]})
+        sys.exit(1)
+    dims = len(vecs[0]) if vecs else None
+    if dims != LOCAL_DIM:
+        log(f"ERROR: {LOCAL_MODEL} returned {dims}-d vectors, expected {LOCAL_DIM}: refusing.")
+        sys.exit(1)
+    rows = [{"text": t, "model": LOCAL_MODEL, "as": args.as_, "embedding": v}
+            for t, v in zip(texts, vecs)]
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        log(f"wrote {len(vecs)} vectors -> {args.out}")
+    else:
+        print(json.dumps(rows, ensure_ascii=False))
+    log(f"\n--- embed meta ---\nmodel: {LOCAL_MODEL} (local)  as: {args.as_}  vectors: {len(vecs)}  "
+        f"dims: {dims}" + (f"  clipped to {LOCAL_CTX} tokens: {clipped}" if clipped else ""))
+    _ledger({"script": "embed", "backend": "local", "model": LOCAL_MODEL,
+             "tag": args.tag or "embed", "purpose": args.purpose or f"embed {len(texts)} texts",
+             "vectors": len(vecs), "dims": dims, "as": args.as_, "clipped": clipped,
+             "seconds": round(time.time() - t0, 1), "status": "ok"})
+
+
 def do_embed(args, texts, t0):
     vecs, dims = [], None
     for start in range(0, len(texts), RERANK_CHUNK):
@@ -149,13 +332,14 @@ def do_embed(args, texts, t0):
             sys.exit(1)
         vecs.extend(data)
         dims = len(data[0]) if data else dims
+    model = args.model or EMBED_MODEL
     if args.out:
         with open(args.out, "w", encoding="utf-8") as f:
             for t, v in zip(texts, vecs):
-                f.write(json.dumps({"text": t, "embedding": v}, ensure_ascii=False) + "\n")
+                f.write(json.dumps({"text": t, "model": model, "embedding": v}, ensure_ascii=False) + "\n")
         log(f"wrote {len(vecs)} vectors -> {args.out}")
     else:
-        print(json.dumps([{"text": t, "embedding": v}
+        print(json.dumps([{"text": t, "model": model, "embedding": v}
                           for t, v in zip(texts, vecs)], ensure_ascii=False))
     log(f"\n--- embed meta ---\nmodel: {args.model or EMBED_MODEL}  "
         f"vectors: {len(vecs)}  dims: {dims}")
@@ -175,8 +359,14 @@ def main():
                     help="rank --docs against --query instead of embedding")
     ap.add_argument("--query", help="the query, with --rerank")
     ap.add_argument("--top-k", type=int, default=None, dest="top_k")
+    ap.add_argument("--backend", choices=["local", "cloudflare"], default=None,
+                    help=f"embeddings: local ({LOCAL_MODEL}, the default) or cloudflare "
+                         f"({EMBED_MODEL}); --rerank is always cloudflare")
+    ap.add_argument("--as", dest="as_", choices=list(PROMPTS), default="document",
+                    help="local only: the model card's prompt for documents (default) or "
+                         "search queries; raw sends the text untouched")
     ap.add_argument("--model", default=None,
-                    help=f"default {EMBED_MODEL} / {RERANK_MODEL} for --rerank")
+                    help=f"cloudflare only: default {EMBED_MODEL} / {RERANK_MODEL} for --rerank")
     ap.add_argument("--out", default=None, help="write JSONL vectors here instead of stdout")
     ap.add_argument("--tag", default=None, help="task-shape label for the ledger")
     ap.add_argument("--purpose", default=None)
@@ -191,9 +381,17 @@ def main():
         if not args.query:
             log("ERROR: --rerank needs --query.")
             sys.exit(2)
+        if args.backend == "local":
+            log("ERROR: --rerank runs on Cloudflare only (no local reranker has been measured).")
+            sys.exit(2)
         do_rerank(args, docs, t0)
-    else:
+    elif args.backend == "cloudflare" or (args.backend is None and args.model):
         do_embed(args, docs, t0)
+    else:
+        if args.model:
+            log("ERROR: --model names a Cloudflare model; the local backend has one model.")
+            sys.exit(2)
+        do_embed_local(args, docs, t0)
 
 
 if __name__ == "__main__":

@@ -72,6 +72,12 @@ DEFAULT_MODEL_BY_TAG = {
 #: serve, a different quant). ROUTE_WARNINGS below.
 #: ~35 GB on disk; Ollama unloads it after its keep-alive, so it costs memory only while used.
 QWEN4_LOCAL = "qwen4-smith:35b-a3b"
+#: Local vision since 2026-12-14 (Josh's yes): qwen3-vl:4b from Ollama's own library, re-pulled
+#: 12-14 (id a1b29c246319; model blob sha256 02fb4392..., projector ee8b93fa..., both clean on
+#: gguf-radar and ggufcheck, no trailing bytes). agent-gym vision suite: 98% field recall, 3
+#: invented fields, tall page 100% (August); the 12-14 refresh's Qwen4 (91%/12), Inkling
+#: (86%/19) and Nemotron (80%/26) did not beat it. Images go here, text stays on QWEN4_LOCAL.
+VISION_LOCAL = "qwen3-vl:4b"
 QWEN4_CTX = 65536          # the tag's own num_ctx (Modelfile)
 QWEN4_MODELFILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                                "ollama", "Modelfile.qwen4-smith")
@@ -88,11 +94,12 @@ DEFAULT_LOCAL_FOR_TAG = {
     # every gym run (llama serve sweep + x3, Ollama sweep). Still local and free; its ledger
     # record starts at zero, so verdict its runs.
     "classify": QWEN4_LOCAL,
-    # 2026-11-28: Josh removed gpt-oss:20b, qwen3-vl:4b and llama3.1:8b from Ollama (idle
-    # since 10-03 / 09-06 / 11-09; disk at 3 GiB). Their two entries went with them:
-    # vision-prescreen (qwen3-vl:4b, 3g/0b TRUSTED) now falls through to the Gemini default
-    # (--file is Gemini's specialist lane), and subagent-fanout (gpt-oss:20b) moved to
-    # DEFAULT_PAID_FOR_TAG on glm-5.3. Re-pull a model and re-add its line to restore a lane.
+    # vision-prescreen: back on qwen3-vl:4b 2026-12-14 (removed 11-28 with gpt-oss:20b and
+    # llama3.1:8b, when the disk was at 3 GiB; 3g/0b TRUSTED before that). images_only: the
+    # local route takes a call only when every --file is an image; a PDF or document still
+    # needs Gemini's --file, so such a call keeps the Gemini default instead of failing.
+    "vision-prescreen": {"model": VISION_LOCAL, "images_only": True},
+    # subagent-fanout (gpt-oss:20b) moved to DEFAULT_PAID_FOR_TAG on glm-5.3 on 11-28.
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
 # general case, but content with credentials/PII/anything sensitive must still be sent here
@@ -762,9 +769,24 @@ def _temp0_loop_warning(backend, model, consensus, temperature, think):
     return None
 
 
+def _local_needs_images_but_has_none(entry, files):
+    """True when a local route takes images only (vision-prescreen) and this call is not all
+    images: no --file at all, or any file that is not png/jpg/jpeg/gif/webp. Such a call keeps
+    the Gemini default, which reads PDFs and documents; logged so the choice is visible."""
+    if not (isinstance(entry, dict) and entry.get("images_only")):
+        return False
+    exts = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+    if files and all(f.lower().endswith(exts) for f in files):
+        return False
+    log("[cost] this tag's local route reads images only; "
+        + ("no --file given" if not files else "a --file is not an image")
+        + ": staying on the Gemini default")
+    return True
+
+
 def call_ollama(prompt, system, temperature, model, max_tokens, images=None, think=None):
     """Local model via Ollama (http://localhost:11434). Free, unlimited, offline.
-    images: optional list of base64-encoded image bytes (needs a vision model, e.g. gemma4:26b).
+    images: optional list of base64-encoded image bytes (needs a vision model: VISION_LOCAL).
     think: None leaves the model's default; True/False or a level is sent as Ollama's `think`
     field. Added 2026-09-11 for deepseek-v4.1-flash, whose thinking loops forever at
     temperature 0 on a dense spec and which passes the same spec in 1.1s with it off."""
@@ -1923,7 +1945,7 @@ def run_batch(args, prompt):
     """--batch MANIFEST: run one prompt over many files on the LOCAL backend, writing one
     output file per item — Claude stays out of the per-item loop entirely (zero tokens/item).
     Manifest = one input path per line (# comments / blank lines skipped). Images
-    (png/jpg/jpeg/gif/webp) attach as vision input (auto-picks gemma4:26b); other files are
+    (png/jpg/jpeg/gif/webp) attach as vision input (auto-picks VISION_LOCAL); other files are
     read as text (first 24K chars) and appended to the prompt. Per-item results land in
     --out-dir as <name>.out.txt; ONE JSON summary prints to stdout.
 
@@ -1968,15 +1990,18 @@ def run_batch(args, prompt):
         # An ollama tag is meaningless on a hosted endpoint; pick the Coding Plan model.
         model = args.model or "glm-5.3"
         if any_img:
-            log("ERROR: --batch with images needs a local vision model (none installed since "
-                "qwen3-vl:4b was removed 2026-11-28); the openai lane here is text-only.")
+            log(f"ERROR: --batch with images needs --backend ollama (local vision, "
+                f"{VISION_LOCAL}); the openai lane here is text-only.")
             sys.exit(2)
     else:
-        # No auto-pick since 2026-11-28 (qwen3-vl:4b and gpt-oss:20b removed).
+        # Images auto-pick VISION_LOCAL again since 2026-12-14 (re-pulled; none 11-28 to 12-14).
+        # A text-only batch still needs --model: no text default was ever set for --batch.
         model = args.model
+        if not model and any_img:
+            model = VISION_LOCAL
+            log(f"[batch] images: auto-picked {VISION_LOCAL} (local vision)")
         if not model:
-            log("ERROR: --batch on ollama needs --model: no default local model since "
-                "2026-11-28. Installed: `ollama list`.")
+            log("ERROR: --batch on ollama needs --model for text items. Installed: `ollama list`.")
             sys.exit(2)
     consensus = args.consensus
     temperature = args.temperature
@@ -2422,7 +2447,8 @@ def main():
             log(f"[paid] --tag {args.tag} sends reasoning_effort={effort} (z.ai's default "
                 f"max ran away on this shape) — pass --think to override")
     elif args.backend is None and args.model is None and not args.search \
-            and args.tag in DEFAULT_LOCAL_FOR_TAG:
+            and args.tag in DEFAULT_LOCAL_FOR_TAG \
+            and not _local_needs_images_but_has_none(DEFAULT_LOCAL_FOR_TAG[args.tag], args.file):
         entry = DEFAULT_LOCAL_FOR_TAG[args.tag]
         cfg = entry if isinstance(entry, dict) else {"model": entry}
         args.backend = "ollama"
@@ -2503,14 +2529,14 @@ def main():
     if args.backend in ("fm", "ollama", "gemini-cli", "openai"):
         images = []
         if args.file:
-            # Local vision: IMAGE files ride the ollama backend (gemma4:26b has native
-            # vision) — free/unlimited/private. Non-image files still need the API.
+            # Local vision: IMAGE files ride the ollama backend (VISION_LOCAL, qwen3-vl:4b)
+            # — free/unlimited/private. Non-image files still need the API.
             IMG_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp")
             bad = [f for f in args.file if not f.lower().endswith(IMG_EXTS)]
             if args.backend != "ollama" or bad:
                 log(f"ERROR: --file on local backends: only IMAGE files "
                     f"(png/jpg/jpeg/gif/webp) and only on --backend ollama (local vision "
-                    f"via gemma4:26b). PDFs/docs/other need --backend gemini.")
+                    f"via {VISION_LOCAL}). PDFs/docs/other need --backend gemini.")
                 sys.exit(2)
             for fp in args.file:
                 if not os.path.exists(fp):
@@ -2528,13 +2554,15 @@ def main():
         if args.backend == "fm":
             model_eff = "fm"
         elif args.backend == "ollama":
-            # vision needs a vision model: auto-pick qwen3-vl:4b when images are present
-            # (was gemma4:26b until 2026-08-16 — weights removed; and the vision-v1 suite
-            # scored qwen3-vl:4b 100% vs gemma4's 80% with 4 invented fields anyway)
-            # (no vision auto-pick since 2026-11-28: qwen3-vl:4b was removed. Since 12-13 a
-            # bare call resolves to QWEN4_LOCAL exactly as call_ollama does, so the ledger,
-            # route warnings and verdicts name the real model. Qwen4 reads images too, but no
-            # vision suite has graded it yet: vision-prescreen stays on its Gemini default.)
+            # Images auto-pick VISION_LOCAL (qwen3-vl:4b) again since 2026-12-14; it was
+            # gemma4:26b until 08-16 and none from 11-28 to 12-14. Qwen4 reads images too but
+            # scored 91% recall with 12 invented fields to qwen3-vl:4b's 98%/3 (vision suite,
+            # 12-13), so a bare call with images goes to the 4B. Without images a bare call
+            # resolves to QWEN4_LOCAL exactly as call_ollama does, so the ledger, route
+            # warnings and verdicts name the real model. OLLAMA_MODEL still wins.
+            if images and not args.model and not os.environ.get("OLLAMA_MODEL"):
+                args.model = VISION_LOCAL
+                log(f"[vision] image input: auto-picked {VISION_LOCAL} (local vision)")
             model_eff = args.model or os.environ.get("OLLAMA_MODEL") or QWEN4_LOCAL
         elif args.backend == "openai":
             model_eff = args.model or "unset"

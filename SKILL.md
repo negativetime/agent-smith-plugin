@@ -56,6 +56,14 @@ description: >-
 > without `--model`; the witness runs only if `SMITH_WITNESS_MODEL` is set. Private or
 > SoundCheck content that must stay on the Mac: `--backend fm` (Apple's on-device model).
 > To bring a lane back: `ollama pull <tag>`, re-add its line in `gemini.py`, re-run the gym.
+>
+> **2026-12-13/14 the fleet grew back (agent-gym December refresh, Josh's yes per lane):**
+> `qwen4-smith:35b-a3b` is the local text model (`classify`, cascade T1, bare `--backend
+> ollama`). `qwen3-vl:4b` is back as `VISION_LOCAL` (re-pulled and scanned clean 12-14): an
+> image on `--backend ollama` picks it, and `--tag vision-prescreen` routes there when EVERY
+> `--file` is an image (a PDF still goes to Gemini). None of the refresh's models beat it on the
+> vision suite (98% recall / 3 invented vs Qwen4 91% / 12). `embed.py` embeds LOCALLY by default
+> on embeddinggemma-2 (see Embeddings below). Probes: `test_vision_local.py`, `test_embed_local.py`.
 
 # Gemini Offload
 
@@ -408,8 +416,9 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   now defaults to the paid GLM Coding Plan (see DEFAULT-TO-PAID above). Route explicitly to
   `--backend ollama --model gpt-oss:20b` (131k ctx) for anything sensitive — that's a
   privacy call the default can't make for you.
-- **Screenshot / vision prescreen** → `--backend ollama --model qwen3-vl:4b --file shot.png`
-  (`--tag vision-prescreen`; 3g/0b TRUSTED). ~127M Claude context tokens of screenshots;
+- **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` (local
+  `qwen3-vl:4b` by default again since 2026-12-14; 3g/0b TRUSTED before its 11-28 removal, its
+  ledger record restarts now, so verdict it). ~127M Claude context tokens of screenshots;
   local first-pass describes, Claude views only flagged shots. Digit-string crop rule applies.
 - **Mechanical code boilerplate from a clear spec** (Codable conformance, enum plumbing,
   UI-label tables, test scaffolds) → bare `--tag code-draft` now defaults to the z.ai GLM
@@ -943,15 +952,26 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   llava's wiring is fine (`{"image":[bytes],"prompt","max_tokens"}` → HTTP 200) — it is a
   **capability** failure, not a config one. **A tiny local model beat both remote options
   outright.** Vision offload is closed until a genuinely stronger vision model appears.
-- **Embeddings + reranking — `scripts/embed.py` (NEW 2026-07-28).** The fleet had neither
-  until now; every retrieval question was Claude reading files. Free on Workers AI, needs
-  `CF_API_TOKEN` + `CF_ACCOUNT_ID`.
+- **Embeddings + reranking — `scripts/embed.py` (NEW 2026-07-28; embeddings LOCAL since
+  2026-12-14).** Embeddings run on this Mac by default: `embeddinggemma-2` (768-d) on llama.cpp,
+  started for the call and stopped after, pinned to `ggml-org/embeddinggemma-2-GGUF` @ 6ea3e3a,
+  blob sha256 checked on every call (gguf-radar + ggufcheck clean 12-14). agent-gym SciFact /
+  NFCorpus nDCG@10: **0.851 / 0.369** at 64 docs/s vs bge-m3 0.644 / 0.316. Caveat measured the
+  same day: on NFCorpus-style (medical question) search embeddinggemma v1 scores 0.392 and
+  Qwen3-Embedding 4B 0.413, so v2 is not best everywhere. Documents and queries need different
+  prompts: `--as document` (default) or `--as query`. ⚠ Local (768-d) and Cloudflare (1024-d)
+  vectors are different spaces: never mix them in one index; each output row names its
+  `model`, and a local failure STOPS rather than falling back. Reranking stays on Workers AI
+  (free, needs `CF_API_TOKEN` + `CF_ACCOUNT_ID`); no local reranker has been measured.
   ```bash
-  # rank a corpus against a query — the high-value one
+  # rank a corpus against a query — the high-value one (Cloudflare)
   python3 "$SKILL/scripts/embed.py" --rerank --query "reverse a linked list" \
       --docs corpus.txt --top-k 5 --tag rerank
-  # raw 1024-dim vectors for your own index
+  # 768-d local vectors for your own index; embed the query with --as query
   python3 "$SKILL/scripts/embed.py" --docs corpus.txt --out vectors.jsonl --tag embed
+  python3 "$SKILL/scripts/embed.py" --as query --tag embed "reverse a linked list"
+  # the old route: bge-m3 on Cloudflare, 1024-d
+  python3 "$SKILL/scripts/embed.py" --backend cloudflare --docs corpus.txt --tag embed
   ```
   `@cf/baai/bge-m3` (1024-dim, multilingual) · `@cf/baai/bge-reranker-base`.
   **Pick by score shape, measured:** the reranker gives a CLIFF (0.99 / 0.97 for two
