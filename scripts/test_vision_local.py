@@ -5,9 +5,9 @@ stops at the first request and notes where it was going and which model it asked
 
     python3 -B scripts/test_vision_local.py
 
-Pins: vision-prescreen stays on the Gemini default (its local route was taken back off by the
-12-14 recheck: 92%/9 invented); if an images_only local entry is added again, it goes local only
-when EVERY --file is an image (checked by patching one in); an image on a bare --backend ollama
+Pins: vision-prescreen routes to VISION_LOCAL with images_only (back 12-15 with tall images
+tiled: 100% recall, 0 invented; it was off 12-14 at 92%/9 untiled), so it goes local only when
+EVERY --file is an image, and a PDF, a mixed set or no file keeps the Gemini default; an image on a bare --backend ollama
 picks VISION_LOCAL while a text call keeps QWEN4_LOCAL; OLLAMA_MODEL and --model still win;
 --batch with images picks VISION_LOCAL, a text batch still needs --model.
 """
@@ -82,25 +82,17 @@ with tempfile.TemporaryDirectory() as TMP:
         open(p, "wb").write(b"\x89PNG\r\n\x1a\nfake")
     open(pdf, "wb").write(b"%PDF-1.4 fake")
 
-    check("vision-prescreen" not in gemini.DEFAULT_LOCAL_FOR_TAG,
-          "vision-prescreen has no local default (taken off by the 12-14 recheck)")
+    check(gemini.DEFAULT_LOCAL_FOR_TAG.get("vision-prescreen") == {"model": V, "images_only": True},
+          f"vision-prescreen routes to {V}, images only")
     r = route(["--tag", "vision-prescreen", "--file", png, "describe this"])
-    check(r is not None and r[0] != "localhost:11434", "vision-prescreen + an image -> Gemini default", r)
-
-    # the images_only mechanism, with a local entry patched in for the test
-    gemini.DEFAULT_LOCAL_FOR_TAG["vision-prescreen"] = {"model": V, "images_only": True}
-    try:
-        r = route(["--tag", "vision-prescreen", "--file", png, "describe this"])
-        check(r and r[0] == "localhost:11434" and r[1] == V and r[2] == 1,
-              f"[patched] images_only route + one image -> local {V} with the image attached", r)
-        r = route(["--tag", "vision-prescreen", "--file", png, "--file", png2, "compare"])
-        check(r and r[1] == V and r[2] == 2, "[patched] two images (upper-case ext) -> local, both attached", r)
-        for files, what in (([pdf], "a PDF"), ([png, pdf], "an image and a PDF"), ([], "no file")):
-            args = ["--tag", "vision-prescreen"] + sum((["--file", f] for f in files), []) + ["read it"]
-            r = route(args)
-            check(r is not None and r[0] != "localhost:11434", f"[patched] {what} -> stays off Ollama (Gemini)", r)
-    finally:
-        del gemini.DEFAULT_LOCAL_FOR_TAG["vision-prescreen"]
+    check(r and r[0] == "localhost:11434" and r[1] == V and r[2] == 1,
+          f"vision-prescreen + one image -> local {V} with the image attached", r)
+    r = route(["--tag", "vision-prescreen", "--file", png, "--file", png2, "compare"])
+    check(r and r[1] == V and r[2] == 2, "vision-prescreen + two images (upper-case ext) -> local, both attached", r)
+    for files, what in (([pdf], "a PDF"), ([png, pdf], "an image and a PDF"), ([], "no file")):
+        args = ["--tag", "vision-prescreen"] + sum((["--file", f] for f in files), []) + ["read it"]
+        r = route(args)
+        check(r is not None and r[0] != "localhost:11434", f"vision-prescreen + {what} -> stays off Ollama (Gemini)", r)
 
     r = route(["--backend", "ollama", "--tag", "smoke", "--file", png, "what screen is this?"])
     check(r and r[1] == V, f"bare --backend ollama + image -> {V}", r)

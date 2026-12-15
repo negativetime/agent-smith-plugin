@@ -78,15 +78,17 @@ QWEN4_LOCAL = "qwen4-smith:35b-a3b"
 #: x3): 92% field recall, 9 invented, all on the 1275x5625 tall page (70%: the same three
 #: small-text misreads every run); the three page-sized images 60/60 with 0 invented. August's
 #: pull scored 98%/3 with the tall page at 100%: the drop is the new pull or today's Ollama, not
-#: the harness or the page. Qwen4 scored 91%/12 (tall 87%). An image on an explicit local call
-#: goes here; text stays on QWEN4_LOCAL; vision-prescreen is NOT routed here (see below).
+#: the harness or the page. Qwen4 scored 91%/12 (tall 87%). With TALL IMAGES TILED (below;
+#: 12-15, x3, vision/results/vision-20261215-003548.json): 100% recall, 0 invented, the tall
+#: page 100%. Images go here (vision-prescreen and explicit local calls); text stays on QWEN4_LOCAL.
 VISION_LOCAL = "qwen3-vl:4b"
 
 #: Tall images are cut into overlapping page-sized parts before a LOCAL vision call (Josh 12-14:
 #: "try tiling tall captures for local vision"). Why: the re-pulled qwen3-vl:4b read the vision
 #: suite's 1275x5625 page at 70% with three small-text misreads every run, while page-sized
-#: images were 60/60. Cropping uses macOS `sips` (pixel-identical to a Pillow crop, checked
-#: 12-14); without it the image is sent whole and a line says so. --no-tile turns it off.
+#: images were 60/60; tiled, the same suite read 100% with 0 invented (12-15). Cropping uses
+#: macOS `sips` (pixel-identical to a Pillow crop, checked 12-14); without it the image is sent
+#: whole and a line says so. --no-tile turns it off.
 TILE_RATIO = 2.0      # cut when height > TILE_RATIO x width
 TILE_ASPECT = 1.4     # each part is width x round(width * 1.4): about a page
 TILE_OVERLAP = 0.12   # share of a part repeated at the top of the next, so no line is cut in two
@@ -187,11 +189,11 @@ DEFAULT_LOCAL_FOR_TAG = {
     # every gym run (llama serve sweep + x3, Ollama sweep). Still local and free; its ledger
     # record starts at zero, so verdict its runs.
     "classify": QWEN4_LOCAL,
-    # vision-prescreen: routed to qwen3-vl:4b for a few hours on 12-14, then taken back off
-    # by the same day's recheck (92% recall, 9 invented fields, tall page 70%, against the 98%/3
-    # it was routed on), as Josh was told it would be. It keeps the Gemini default. To route it
-    # locally again add {"model": VISION_LOCAL, "images_only": True}: images_only keeps a PDF
-    # or mixed call on Gemini (_local_needs_images_but_has_none; probes in test_vision_local.py).
+    # vision-prescreen: qwen3-vl:4b again since 12-15 (Josh 12-14: local vision, then "try
+    # tiling tall captures"). Untiled, the re-pull scored 92% / 9 invented (tall page 70%) and
+    # came off for a day; with local_images() cutting tall pages it scored 100% / 0 invented
+    # over 3 runs of the 4-page suite. images_only: a PDF or mixed call keeps Gemini's --file.
+    "vision-prescreen": {"model": VISION_LOCAL, "images_only": True},
     # subagent-fanout (gpt-oss:20b) moved to DEFAULT_PAID_FOR_TAG on glm-5.3 on 11-28.
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
