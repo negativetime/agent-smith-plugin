@@ -52,11 +52,11 @@ SHAPES = [
     {"name": "read-only subagent fan-out",
      "tools": ["Agent"],
      "tag": "subagent-fanout",
-     "route": "gemini.py, or --backend ollama --batch for many items"},
+     "route": "smith_agent.py --explore (z.ai glm-5.3, the subagent-fanout route)"},
     {"name": "long-document digest",
      "chars": ["Read"],
      "tag": "long-digest",
-     "route": "gemini.py --backend ollama --model gpt-oss:20b (131k ctx)"},
+     "route": "gemini.py --tag long-digest (z.ai glm-5.3; gpt-oss:20b was removed 2026-11-28)"},
 ]
 
 # Rough cost of one avoided Claude call, for ORDERING only — not a billing
