@@ -510,47 +510,10 @@ def _is_ollama_cloud_tag(model):
 MUSIC_SWITCH = os.path.join(os.environ.get("HEAVY_DIR") or os.path.expanduser("~/.claude/heavy"), "MUSIC")
 
 
-#: The heavy queue's own rules decide "by day" and "Claude's work" for the long-digest spill, so
-#: the two never disagree: heavy.py is loaded by path. SMITH_HEAVY_PY points elsewhere (tests).
-HEAVY_PY = os.environ.get("SMITH_HEAVY_PY") or os.path.expanduser(
-    "~/.claude/skills/heavy-queue/scripts/heavy.py")
-_heavy_mod = None
-
-
-def daytime_claude_work(now=None):
-    """By day, the first of Claude's jobs running or waiting in the heavy queue, as "ID state";
-    None at night, when the queue is empty of Claude's work, or when the queue cannot be read.
-
-    Josh 2026-12-15 (the heavy queue's LOCAL MODELS BY NIGHT): by day a local model starts only
-    if nothing of Claude's runs or waits. Josh 2026-12-20: a bare long-digest call (Qwen4, 35 GB)
-    obeys the same rule by going to its cloud route. "Claude's work" is heavy.model_day_wait's
-    list: local jobs that are not model jobs, running, or queued and not held by their own
-    window, --after, quota or music. heavy.MODEL_NIGHT sets the hours (22:00-07:00)."""
-    global _heavy_mod
-    try:
-        if _heavy_mod is None:
-            import importlib.util
-            spec = importlib.util.spec_from_file_location("heavy_for_smith", HEAVY_PY)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            _heavy_mod = mod
-        h = _heavy_mod
-        now = now or time.time()
-        if h.model_night(now):
-            return None
-        jobs = h.all_jobs()
-        by_id = {j["id"]: j for j in jobs}
-        for j in jobs:
-            if j["state"] == "running" and not j.get("remote") and not h.is_model(j):
-                return f"{j['id']} running"
-        for j in jobs:
-            if j["state"] == "queued" and not j.get("remote") and not h.is_model(j) \
-                    and not h.hold_reason(j, {"music": os.path.exists(MUSIC_SWITCH)}, by_id, now):
-                return f"{j['id']} queued"
-    except Exception as e:      # an unreadable queue must not stop the call: stay local
-        log(f"[route] could not read the heavy queue ({type(e).__name__}: {e}); "
-            f"the daytime check is skipped")
-    return None
+#: No daytime spill: for part of 2026-12-20 long-digest left Qwen4 by day
+#: while Claude's work was in the heavy queue, then Josh removed every daytime restriction on
+#: local models ("we should remove the daytime restrictions for local models"; the music switch
+#: is the one pause he wants). The heavy queue lost its day rule the same day.
 
 
 def music_blocks(model):
@@ -2785,14 +2748,10 @@ def main():
             f"{args.model}, free/unlimited) — pass --backend gemini to override")
         if args.tag in PAID_SPILL_FOR_TAG:
             # Decided once the prompt is read (_spill needs its length): why Qwen4 cannot
-            # take this call, if it cannot. Music first: then no local model may run at all.
+            # take this call, if it cannot: music mode (no local model may run), or size.
             args._spill_over = cfg.get("max_chars")
             if music_blocks(cfg["model"]):
                 args._spill_why = "music mode is on"
-            elif (busy := daytime_claude_work()):
-                args._spill_why = (f"daytime and Claude's work is in the heavy queue ({busy}; "
-                                   f"--backend ollama --model {cfg['model']} runs it locally "
-                                   f"anyway)")
         floor = cfg.get("min_max_tokens")
         if floor and (args.max_tokens is None or args.max_tokens < floor):
             log(f"[cost] --tag {args.tag} raises --max-tokens to {floor} "

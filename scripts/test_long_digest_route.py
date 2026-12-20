@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Probes for the long-digest route (2026-12-20): Qwen4 locally; GLM past its measured band,
-in music mode, and by day while Claude's work is in the heavy queue.
+"""Probes for the long-digest route (2026-12-20): Qwen4 locally at any hour; past its measured
+band or in music mode it spills (Ollama Cloud, then the Gemini CLI, then z.ai GLM).
 
 In-process main() runs with urlopen faked, the ledger in a temp dir and the music switch in a
 temp HEAVY_DIR. No model is called.
@@ -169,8 +169,10 @@ check("SoundCheck cwd, spill -> refused (exit 2), nothing sent to the cloud",
 code, sent, err = run(["--tag", "classify"], "x" * (LIMIT + 1))
 check("classify past 100k stays local", where(sent) == f"local {QWEN4}", where(sent))
 
-# 7. DAYTIME (Josh 2026-12-20): Claude's work in the heavy queue sends a bare call to GLM.
-# The queue is a fake HEAVY_DIR/jobs; day or night is forced on the loaded heavy module.
+# 7. NO DAYTIME RULE (Josh 2026-12-20: "we should remove the daytime restrictions for local
+# models"; music mode is the one pause). Claude's work in the heavy queue changes nothing: a bare
+# long-digest call stays on Qwen4 by day. The queue is a fake HEAVY_DIR/jobs. Run against a copy
+# that still has the daytime spill (GEMINI_PY=...), force_day() makes its clock say day.
 JOBS = os.path.join(TMP, "jobs")
 
 
@@ -184,61 +186,27 @@ def queue(*jobs):
             json.dump(j, f)
 
 
-def daytime(night):
-    if not hasattr(gemini, "daytime_claude_work"):
-        return
-    gemini.daytime_claude_work()                 # loads heavy.py once
-    if gemini._heavy_mod is not None:
-        gemini._heavy_mod.MODEL_NIGHT = "always" if night else "never"
+def force_day():
+    if hasattr(gemini, "daytime_claude_work"):      # an older copy only
+        gemini.daytime_claude_work()
+        if gemini._heavy_mod is not None:
+            gemini._heavy_mod.MODEL_NIGHT = "never"
 
 
-daytime(night=False)
+force_day()
 queue({"id": "c-run", "state": "running"})
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("day, Claude's job running -> GLM", code == 0 and where(sent) == "cloud glm-5.3",
+check("day, Claude's job running -> still Qwen4", code == 0 and where(sent) == f"local {QWEN4}",
       f"exit {code}, {where(sent)}")
-check("the daytime spill is logged with the job", "c-run running" in err and "spills from" in err)
-
+check("nothing about daytime is logged", "daytime" not in err)
 queue({"id": "c-q", "state": "queued"})
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("day, Claude's job waiting -> GLM", where(sent) == "cloud glm-5.3", where(sent))
-
-queue({"id": "m-run", "state": "running", "big_model": True},
-      {"id": "r-run", "state": "running", "remote": True})
-code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("day, only model and remote jobs -> local", where(sent) == f"local {QWEN4}", where(sent))
-
-queue({"id": "m-run", "state": "running", "big_model": True},
-      {"id": "c-after", "state": "queued", "after": ["m-run"]})
-code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("day, Claude's job held by --after -> local", where(sent) == f"local {QWEN4}", where(sent))
-
-queue({"id": "c-run", "state": "running"})
-code, sent, err = run(["--tag", "long-digest", "--backend", "ollama", "--model", QWEN4], "x" * 1_000)
-check("day, Claude's job running, explicit --backend ollama -> local",
-      where(sent) == f"local {QWEN4}", where(sent))
-code, sent, err = run(["--tag", "classify"], "x" * 1_000)
-check("day, Claude's job running, classify -> local (only long-digest spills)",
-      where(sent) == f"local {QWEN4}", where(sent))
-
-daytime(night=True)
-code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("night, Claude's job running -> local", where(sent) == f"local {QWEN4}", where(sent))
-
-if hasattr(gemini, "daytime_claude_work"):
-    gemini._heavy_mod, gemini.HEAVY_PY = None, os.path.join(TMP, "no-such-heavy.py")
-code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("heavy queue unreadable -> local, and said so",
-      where(sent) == f"local {QWEN4}" and "could not read the heavy queue" in err,
-      f"{where(sent)}")
+check("day, Claude's job waiting -> still Qwen4", where(sent) == f"local {QWEN4}", where(sent))
 queue()
 
 # 8. OLLAMA CLOUD FIRST (Josh 2026-12-20 "let's use everything we can"): a spill goes to
 # deepseek-v4.1-flash on Ollama Cloud while the allowance has more than the $5 reserve.
 CLOUD = "deepseek-v4.1-flash:1214-cloud"
-if hasattr(gemini, "daytime_claude_work"):
-    gemini.HEAVY_PY = os.path.join(HERE, "..", "..", "heavy-queue", "scripts", "heavy.py")
-    gemini._heavy_mod = None
 os.environ["SMITH_OLLAMA_BALANCE"] = "40"
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
 check("past 100k, allowance $40 -> Ollama Cloud deepseek",
@@ -252,11 +220,10 @@ code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
 os.remove(os.path.join(TMP, "MUSIC"))
 check("music on, allowance $40 -> Ollama Cloud (a cloud tag is not a local model)",
       code == 0 and where(sent) == f"local {CLOUD}", f"exit {code}, {where(sent)}")
-daytime(night=False)
 queue({"id": "c-run", "state": "running"})
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
-check("day, Claude's job running, allowance $40 -> Ollama Cloud", where(sent) == f"local {CLOUD}",
-      where(sent))
+check("Claude's job running, allowance $40 -> still Qwen4, no cloud spend",
+      where(sent) == f"local {QWEN4}", where(sent))
 queue()
 code, sent, err = run(["--tag", "long-digest"], "x" * 360_001)
 check("past 360k -> z.ai GLM even with allowance (num_ctx cap)", where(sent) == "cloud glm-5.3",
@@ -275,7 +242,6 @@ code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
 check("SoundCheck cwd, cloud spill -> refused (exit 2), nothing sent",
       code == 2 and not sent, f"exit {code}, {where(sent)}")
 os.environ["SMITH_OLLAMA_BALANCE"] = "none"
-daytime(night=True)
 
 # 9. GEMINI CLI BEFORE z.ai (Josh 2026-12-20 "add gemini-cli before GLM too"): when Ollama
 # Cloud cannot take a spill, the Pro plan's CLI does; z.ai only when the CLI cannot or fails.

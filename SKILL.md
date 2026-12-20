@@ -431,12 +431,9 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   login, timeout) the call re-runs on z.ai and the ledger row says `fallback_from`. Last, and
   for every `--batch`, z.ai `glm-5.3` low (`PAID_SPILL_FOR_TAG`). An explicit `--backend
   gemini-cli` never falls back. A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
-  `--batch` items stay local (each is capped at 24k characters). **By day it spills too**
-  (Josh 12-20) while Claude's work runs or waits in the heavy queue: the queue's own rule,
-  read from heavy.py (`model_night`, `hold_reason`; model and remote jobs don't count), logged
-  `[route] daytime ...`. Night (22:00-07:00) or an empty queue: Qwen4. Force local with
-  `--backend ollama --model qwen4-smith:35b-a3b`. An unreadable queue stays local and says
-  so. (`gpt-oss:20b`, the old private route, was removed 11-28.)
+  `--batch` items stay local (each is capped at 24k characters). **No daytime rule**: for
+  part of 12-20 it spilled by day while Claude's work was in the heavy queue, then Josh removed
+  every daytime restriction on local models; `music on` is the one pause. (`gpt-oss:20b`, the old private route, was removed 11-28.)
 - **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` (local
   `qwen3-vl:4b`, tall captures cut along blank rows automatically; original 4 pages 100% / 0
   invented, tall web page 7/8 (12-15);
