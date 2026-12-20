@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Probes for the long-digest route (2026-12-20): Qwen4 locally, GLM past its measured band.
+"""Probes for the long-digest route (2026-12-20): Qwen4 locally; GLM past its measured band,
+in music mode, and by day while Claude's work is in the heavy queue.
 
 In-process main() runs with urlopen faked, the ledger in a temp dir and the music switch in a
 temp HEAVY_DIR. No model is called.
@@ -139,6 +140,70 @@ check("SoundCheck cwd, spill -> refused (exit 2), nothing sent to the cloud",
 # 6. other local tags keep their behaviour: classify never spills
 code, sent, err = run(["--tag", "classify"], "x" * (LIMIT + 1))
 check("classify past 100k stays local", where(sent) == f"local {QWEN4}", where(sent))
+
+# 7. DAYTIME (Josh 2026-12-20): Claude's work in the heavy queue sends a bare call to GLM.
+# The queue is a fake HEAVY_DIR/jobs; day or night is forced on the loaded heavy module.
+JOBS = os.path.join(TMP, "jobs")
+
+
+def queue(*jobs):
+    import shutil
+    shutil.rmtree(JOBS, ignore_errors=True)
+    os.makedirs(JOBS)
+    for n, j in enumerate(jobs):
+        j = dict({"submitted": 1_000 + n, "cmd": "true", "weight": "heavy"}, **j)
+        with open(os.path.join(JOBS, j["id"] + ".json"), "w") as f:
+            json.dump(j, f)
+
+
+def daytime(night):
+    if not hasattr(gemini, "daytime_claude_work"):
+        return
+    gemini.daytime_claude_work()                 # loads heavy.py once
+    if gemini._heavy_mod is not None:
+        gemini._heavy_mod.MODEL_NIGHT = "always" if night else "never"
+
+
+daytime(night=False)
+queue({"id": "c-run", "state": "running"})
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("day, Claude's job running -> GLM", code == 0 and where(sent) == "cloud glm-5.3",
+      f"exit {code}, {where(sent)}")
+check("the daytime spill is logged with the job", "c-run running" in err)
+
+queue({"id": "c-q", "state": "queued"})
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("day, Claude's job waiting -> GLM", where(sent) == "cloud glm-5.3", where(sent))
+
+queue({"id": "m-run", "state": "running", "big_model": True},
+      {"id": "r-run", "state": "running", "remote": True})
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("day, only model and remote jobs -> local", where(sent) == f"local {QWEN4}", where(sent))
+
+queue({"id": "m-run", "state": "running", "big_model": True},
+      {"id": "c-after", "state": "queued", "after": ["m-run"]})
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("day, Claude's job held by --after -> local", where(sent) == f"local {QWEN4}", where(sent))
+
+queue({"id": "c-run", "state": "running"})
+code, sent, err = run(["--tag", "long-digest", "--backend", "ollama", "--model", QWEN4], "x" * 1_000)
+check("day, Claude's job running, explicit --backend ollama -> local",
+      where(sent) == f"local {QWEN4}", where(sent))
+code, sent, err = run(["--tag", "classify"], "x" * 1_000)
+check("day, Claude's job running, classify -> local (only long-digest spills)",
+      where(sent) == f"local {QWEN4}", where(sent))
+
+daytime(night=True)
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("night, Claude's job running -> local", where(sent) == f"local {QWEN4}", where(sent))
+
+if hasattr(gemini, "daytime_claude_work"):
+    gemini._heavy_mod, gemini.HEAVY_PY = None, os.path.join(TMP, "no-such-heavy.py")
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("heavy queue unreadable -> local, and said so",
+      where(sent) == f"local {QWEN4}" and "could not read the heavy queue" in err,
+      f"{where(sent)}")
+queue()
 
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)
