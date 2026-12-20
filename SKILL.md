@@ -486,7 +486,16 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
 - **Route BLOCK:** `doc-format @ gpt-oss:20b` is 0g/**3b** — do not send doc-format there.
   Confirmed by the gym, not just the ledger: it goes **13/16 on `doc_fidelity_html_long`**,
   i.e. it fails ~1 run in 5 with the silent `Balancer`→`Baler` proper-noun corruption.
-- **doc-format has NO LOCAL route as of 2026-09-22** — its only two qualified models
+- **doc-format is LOCAL again since 2026-12-20: Qwen4 (`qwen4-smith:35b-a3b`), prompts up to
+  20,000 characters** (house prompt + shell + draft; about a 16 KB draft). The 12-18 head-to-head
+  (7 archived drafts x 2 through `proof_doc.py`, `~/Library/Caches/agent-smith-h2h/2026-12-18`):
+  Qwen4 14/14 full passes, glm-5.4 low 12/14 (a code fence around the page; an invented word in
+  a `.pill`), Qwen4 28-100 s a run vs GLM 20-58 s. A longer prompt, or music mode, spills straight
+  to glm-5.4 low (`PAID_SPILL_FOR_TAG`; no Ollama Cloud or Gemini CLI lane for this tag). Its
+  ledger record on Qwen4 starts at zero: grade every run with proof. Probes:
+  `scripts/test_doc_format_route.py`. ⚠ A text `--file` exits 2 on BOTH routes (local and
+  z.ai take only images there): pipe the draft on stdin under the prompt, as `doc_nudge.py` shows.
+- **(history) doc-format had NO LOCAL route from 2026-09-22 to 12-20** — its only two qualified models
   (gemma4:26b 08-16, qwen3-coder:30b 09-22) are both removed and the one remaining local
   text model is the blocked one. It was dropped from `DEFAULT_LOCAL_FOR_TAG`.
 - **doc-format routes to z.ai `glm-5.4` at `reasoning_effort` low (2026-11-27).** Gym-gated
@@ -872,8 +881,9 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   Found a problem (exit 1): the good is REFUSED and nothing is written; read the report, then grade
   bad, or pass `--no-proof` if it does not count against the answer (a link that rotted after the
   run). Partial (unverifiable URLs, no draft): the good is recorded without a proof and the reason
-  printed. So **for doc-format, pass the draft with `--file draft.md`** (or pipe it under a prompt
-  argument), or the route never earns a parity proof. `SMITH_AUTO_PROOF=0` turns it off. Measured
+  printed. So **for doc-format, pipe the draft on stdin under a prompt argument** (a text
+  `--file` exits 2 on the local and z.ai routes, which take only images there; it worked only on
+  the Gemini API, doc-format's route before 2026-09-22), or the route never earns a parity proof. `SMITH_AUTO_PROOF=0` turns it off. Measured
   on real saved answers (ledger copy): a clean research answer got its proof attached, the
   2026-09-12 answer with 3 dead links was refused, a grounding-only answer and a pre-archive page
   were recorded without one. Probes: `python3 -B scripts/test_auto_proof.py` (35 checks, 17 of 17

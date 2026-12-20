@@ -93,7 +93,7 @@ def main():
     msg = (
         f"[agent-smith] Writing a {kb:.0f} KB HTML doc by hand ({os.path.basename(path)}). "
         f"House path (playbook 5): write the content as a tight markdown draft, then let the "
-        f"fleet build the page, free on z.ai glm-5.4 low:\n"
+        f"fleet build the page, free on local Qwen4 (z.ai glm-5.4 low past 20,000 characters):\n"
         f"  python3 {SKILL}/scripts/gemini.py --tag doc-format \"$(cat {SKILL}/references/doc-format-prompt.txt; "
         f"echo; cat {SKILL}/references/html-doc-shell.html)\" < draft.md > doc.html\n"
         f"Shell in the prompt, draft ALONE on stdin: then `verdict.py good|bad --tag doc-format` runs "

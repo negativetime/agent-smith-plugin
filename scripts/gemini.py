@@ -261,6 +261,12 @@ DEFAULT_LOCAL_FOR_TAG = {
     # long-digest calls since 11-20 were over 180k, 7 over 350k, the biggest 868k: past what
     # Qwen4's 65k-131k window holds). Music mode spills too, instead of exiting.
     "long-digest": {"model": QWEN4_LOCAL, "max_chars": 100_000},
+    # doc-format: Qwen4 since 2026-12-20 (the 12-18 head-to-head's rule: local where Qwen4 ties
+    # or beats GLM). 7 archived drafts x 2 through proof_doc.py (~/Library/Caches/agent-smith-h2h
+    # /2026-12-18): Qwen4 14/14 full passes, glm-5.4 low 12/14 (one code fence around the page,
+    # one invented word in a .pill label); 28-100 s a run against GLM's 20-58 s. Those prompts
+    # were 5,875-18,143 characters, so a longer one spills to glm-5.4 low as before.
+    "doc-format": {"model": QWEN4_LOCAL, "max_chars": 20_000},
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
 # general case, but content with credentials/PII/anything sensitive must still be sent here
@@ -365,8 +371,8 @@ DEFAULT_PAID_FOR_TAG = {
     # low reshaped one sentence. NOT moved: long-digest (no gym task; on a 115 KB manual
     # chapter 5.4 silently completed 9 identifiers the extracted text truncates, graded bad)
     # and the other glm-5.3 tags, which are gated on 5.3 only.
-    "doc-format":  {"model": "glm-5.4", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
-                    "reasoning_effort": "low"},
+    # doc-format LEFT this table 2026-12-20 for Qwen4 (DEFAULT_LOCAL_FOR_TAG); glm-5.4 low is
+    # now its spill (PAID_SPILL_FOR_TAG), for drafts past Qwen4's measured band and music mode.
     # 2026-11-28: moved here from DEFAULT_LOCAL_FOR_TAG when gpt-oss:20b was removed.
     # glm-5.2 already carried subagent-fanout verdicts (fanout_nudge.py); 5.3 is the bulk tag.
     "subagent-fanout": {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
@@ -378,6 +384,10 @@ DEFAULT_PAID_FOR_TAG = {
 PAID_SPILL_FOR_TAG = {
     "long-digest": {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
                     "reasoning_effort": "low"},       # glm-5.3 until 2026-12-20
+    # doc-format's default until 2026-12-20, unchanged (gym 12/12, see DEFAULT_PAID_FOR_TAG).
+    # No Ollama Cloud or Gemini CLI lane: a spill goes straight here.
+    "doc-format": {"model": "glm-5.4", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                   "reasoning_effort": "low"},
 }
 
 #: Tried BEFORE PAID_SPILL_FOR_TAG (Josh 2026-12-20: "let's use everything we can", which
