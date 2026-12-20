@@ -425,8 +425,12 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   Cloud `deepseek-v4.1-flash:1214-cloud` first** (Josh 12-20 "let's use everything we can":
   22/38 on 12-18, median 26 s) while the monthly allowance has more than $5 left (read from
   ollama.com/api/balance, cached 10 min) and the input is at most 360,000 characters (the
-  131072 num_ctx cap in call_ollama). Otherwise, and for every `--batch`, it goes to z.ai
-  `glm-5.3` low (`PAID_SPILL_FOR_TAG`). A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
+  131072 num_ctx cap in call_ollama). **Then the Gemini CLI** (`--backend gemini-cli`, Pro
+  plan, flat; Josh 12-20 "add gemini-cli before GLM too": 22/38 at 41 s) for inputs up to
+  600,000 bytes (its prompt rides argv; macOS ARG_MAX is 1 MiB). If the CLI fails (quota,
+  login, timeout) the call re-runs on z.ai and the ledger row says `fallback_from`. Last, and
+  for every `--batch`, z.ai `glm-5.3` low (`PAID_SPILL_FOR_TAG`). An explicit `--backend
+  gemini-cli` never falls back. A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
   `--batch` items stay local (each is capped at 24k characters). **By day it spills too**
   (Josh 12-20) while Claude's work runs or waits in the heavy queue: the queue's own rule,
   read from heavy.py (`model_night`, `hold_reason`; model and remote jobs don't count), logged

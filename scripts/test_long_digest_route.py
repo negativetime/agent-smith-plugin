@@ -24,6 +24,31 @@ os.environ.pop("OLLAMA_MODEL", None)
 # The Ollama Cloud allowance, as the route reads it: "none" = unknown, so a spill goes to z.ai.
 # Probes 8+ set a dollar figure. Never the network.
 os.environ["SMITH_OLLAMA_BALANCE"] = "none"
+# The Gemini CLI, as fakes: CLI_FAIL exits 1 (quota), so a spill falls through to z.ai, which is
+# what probes 1-8 expect; probe 9 swaps in CLI_OK. Each fake logs its calls. Never the real CLI.
+CLI_LOG = os.path.join(TMP, "cli-calls")
+CLI_FAIL, CLI_OK = os.path.join(TMP, "gemini-fail"), os.path.join(TMP, "gemini-ok")
+with open(CLI_FAIL, "w") as f:
+    f.write(f'#!/bin/sh\necho fail >> "{CLI_LOG}"\necho "quota exceeded" >&2\nexit 1\n')
+with open(CLI_OK, "w") as f:
+    f.write(f'#!/bin/sh\necho ok >> "{CLI_LOG}"\n'
+            "printf '%s' '{\"response\": \"PONG\", \"stats\": {\"models\": "
+            "{\"gemini-2.5-flash\": {\"tokens\": {}}}}}'\n")
+os.chmod(CLI_FAIL, 0o755)
+os.chmod(CLI_OK, 0o755)
+os.environ["GEMINI_CLI"] = CLI_FAIL
+
+
+def cli_calls():
+    try:
+        return open(CLI_LOG).read().split()
+    except OSError:
+        return []
+
+
+def cli_reset():
+    if os.path.exists(CLI_LOG):
+        os.remove(CLI_LOG)
 sys.path.insert(0, HERE)
 SRC = os.environ.get("GEMINI_PY") or os.path.join(HERE, "gemini.py")
 spec = importlib.util.spec_from_file_location("gemini_under_test", SRC)
@@ -251,6 +276,57 @@ check("SoundCheck cwd, cloud spill -> refused (exit 2), nothing sent",
       code == 2 and not sent, f"exit {code}, {where(sent)}")
 os.environ["SMITH_OLLAMA_BALANCE"] = "none"
 daytime(night=True)
+
+# 9. GEMINI CLI BEFORE z.ai (Josh 2026-12-20 "add gemini-cli before GLM too"): when Ollama
+# Cloud cannot take a spill, the Pro plan's CLI does; z.ai only when the CLI cannot or fails.
+os.environ["GEMINI_CLI"] = CLI_OK
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
+check("allowance unknown -> Gemini CLI, not z.ai",
+      code == 0 and cli_calls() == ["ok"] and not sent and rec.get("backend") == "gemini-cli",
+      f"exit {code}, cli {cli_calls()}, {where(sent)}, ledger {rec.get('backend')}")
+check("the CLI spill says why Ollama Cloud was skipped", "Ollama Cloud skipped" in err)
+os.environ["SMITH_OLLAMA_BALANCE"] = "40"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * 360_001)
+check("past 360k (too long for Ollama Cloud) -> Gemini CLI",
+      cli_calls() == ["ok"] and not sent, f"cli {cli_calls()}, {where(sent)}")
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("allowance $40 -> Ollama Cloud still comes first",
+      where(sent) == f"local {CLOUD}" and not cli_calls(), f"cli {cli_calls()}, {where(sent)}")
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "é" * 300_001)   # 600,002 bytes
+check("past 600,000 bytes (argv limit) -> z.ai, CLI not run",
+      where(sent) == "cloud glm-5.3" and not cli_calls() and "argv" in err,
+      f"cli {cli_calls()}, {where(sent)}")
+os.environ["GEMINI_CLI"] = CLI_FAIL
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
+check("CLI fails -> re-run on z.ai glm-5.3 low, one answer",
+      code == 0 and cli_calls() == ["fail"] and where(sent) == "cloud glm-5.3"
+      and sent[-1][1].get("reasoning_effort") == "low", f"exit {code}, cli {cli_calls()}, {where(sent)}")
+check("the ledger row names z.ai and fallback_from gemini-cli",
+      rec.get("model") == "glm-5.3" and rec.get("fallback_from") == "gemini-cli", str(rec.get("fallback_from")))
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
+check("SoundCheck cwd -> refused before the CLI runs", code == 2 and not cli_calls() and not sent,
+      f"exit {code}, cli {cli_calls()}")
+real_which = gemini.shutil.which
+os.environ.pop("GEMINI_CLI")
+gemini.shutil.which = lambda name, *a, **k: None if name == "gemini" else real_which(name, *a, **k)
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+gemini.shutil.which = real_which
+os.environ["GEMINI_CLI"] = CLI_FAIL
+check("no gemini CLI installed -> z.ai, and said so",
+      where(sent) == "cloud glm-5.3" and "not installed" in err, where(sent))
+cli_reset()
+code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
+check("explicit --backend gemini-cli that fails still exits (no silent reroute)",
+      code != 0 and not sent and cli_calls() == ["fail"], f"exit {code}, {where(sent)}")
 
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

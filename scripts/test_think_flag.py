@@ -181,6 +181,7 @@ try:
             saved = (sys.argv, sys.stdin, os.environ.get("SMITH_LEDGER"))
             os.environ["SMITH_LEDGER"] = os.path.join(d, "usage.jsonl")
             os.environ["SMITH_OLLAMA_BALANCE"] = "none"   # a long-digest spill -> z.ai
+            os.environ["GEMINI_CLI"] = "/usr/bin/false"   # the CLI lane fails -> z.ai, never the real CLI
             sys.argv, sys.stdin = ["gemini.py", "--tag", tag, prompt], io.StringIO("")
             try:
                 with contextlib.redirect_stderr(io.StringIO()), \
@@ -215,8 +216,10 @@ for base, think in (("zai-coding", "off"), ("zai-coding", "medium"), ("groq", "l
     check(r.returncode == 2 and "--think" in r.stderr,
           f"gemini.py --base-url {base} --think {think} -> exit {r.returncode}")
 
-# 14. both openai call sites (one-shot + batch) forward it
-check(src.count("reasoning_effort=_zai_effort(args)") == 2,
-      "both call_openai_compat call sites (one-shot + batch) forward --think as reasoning_effort")
+# 14. every openai call site forwards it: one-shot, batch, and (2026-12-20) the z.ai re-run
+#     after a failed Gemini CLI spill
+check(src.count("reasoning_effort=_zai_effort(args)") == 3,
+      "all three call_openai_compat call sites (one-shot, batch, CLI fallback) forward --think "
+      "as reasoning_effort")
 
 sys.exit(0 if all_pass else 1)

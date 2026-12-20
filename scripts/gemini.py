@@ -382,6 +382,17 @@ PAID_SPILL_FOR_TAG = {
 CLOUD_SPILL_FOR_TAG = {
     "long-digest": {"model": "deepseek-v4.1-flash:1214-cloud", "max_chars": 360_000},
 }
+#: Tried AFTER the Ollama Cloud lane and BEFORE z.ai (Josh 2026-12-20: "add gemini-cli before GLM
+#: too"): the Gemini CLI on the Pro plan, flat-paid. 22/38 long-digest drafts on 12-18 (median
+#: 41 s), run with no --model, so the CLI got call_gemini_cli's default (`-m gemini-2.5-flash`;
+#: the CLI's own stats name gemini-3.6-flash as the model that answered, 12-20); the spill
+#: passes none either, to stay on what was measured. The prompt rides the CLI's ARGV
+#: (`-p`), and macOS caps argv plus environment at ARG_MAX = 1,048,576 bytes (getconf, 12-20),
+#: so max_bytes leaves room for the environment. If the CLI fails (quota, login, timeout) the
+#: call is re-run on z.ai in the same process and the ledger row says fallback_from.
+GEMINI_CLI_SPILL_FOR_TAG = {
+    "long-digest": {"max_bytes": 600_000},
+}
 #: Kept back for agent-gym runs, and so the lane never runs into overage.
 OLLAMA_RESERVE_USD = float(os.environ.get("SMITH_OLLAMA_RESERVE_USD") or 5)
 OLLAMA_BALANCE_CACHE = os.path.expanduser("~/Library/Caches/agent-smith/ollama_balance.json")
@@ -446,7 +457,23 @@ def _spill(args, why, n_chars):
             return
         reason = ("the Ollama Cloud allowance could not be read" if left is None
                   else f"the Ollama Cloud allowance is down to ${left:.2f}, the reserve")
-    log(f"[route] {why}: --tag {tag} spills from {local} to z.ai ({reason})")
+    g = GEMINI_CLI_SPILL_FOR_TAG.get(tag)
+    n_bytes = getattr(args, "_spill_bytes", n_chars)
+    if g is None:
+        greason = "no Gemini CLI lane for this tag"
+    elif args.batch:
+        greason = "a --batch goes to z.ai"
+    elif n_bytes > g["max_bytes"]:
+        greason = f"{n_bytes:,} bytes is past the {g['max_bytes']:,} the CLI's argv can take"
+    elif not (os.environ.get("GEMINI_CLI") or shutil.which("gemini")):
+        greason = "the gemini CLI is not installed"
+    else:
+        args.backend, args.model = "gemini-cli", None
+        args._cli_spill = True
+        log(f"[route] {why}: --tag {tag} spills from {local} to the Gemini CLI (Pro plan; "
+            f"Ollama Cloud skipped: {reason}); z.ai if the CLI fails")
+        return
+    log(f"[route] {why}: --tag {tag} spills from {local} to z.ai ({reason}; {greason})")
     args.model = None
     _apply_paid_route(args, PAID_SPILL_FOR_TAG[tag])
 
@@ -2829,6 +2856,7 @@ def main():
         spill_why = (f"input is {len(prompt):,} characters, past the {spill_over:,} "
                      f"measured on {args.model}")
     if spill_why and not args.cascade:
+        args._spill_bytes = len(prompt.encode("utf-8"))
         _spill(args, spill_why, len(prompt))
         enforce_soundcheck_guard(args)    # the call now leaves the machine
 
@@ -2847,6 +2875,7 @@ def main():
     # File ingest and web grounding stay on the `gemini` (API) backend, where they're free.
     if args.backend in ("fm", "ollama", "gemini-cli", "openai"):
         images, img_tokens = [], 0
+        fell_back = None          # set when a Gemini CLI spill failed and z.ai answered
         if args.file:
             # Local vision: IMAGE files ride the ollama backend (VISION_LOCAL, qwen3-vl:4b)
             # — free/unlimited/private. Non-image files still need the API.
@@ -2902,8 +2931,23 @@ def main():
                                       search=args.search,
                                       reasoning_effort=_zai_effort(args))
         else:
-            text = call_gemini_cli(prompt, sys_eff, args.temperature, args.model,
-                                   preflight=args.preflight)
+            try:
+                text = call_gemini_cli(prompt, sys_eff, args.temperature, args.model,
+                                       preflight=args.preflight)
+            except SystemExit as e:
+                if not getattr(args, "_cli_spill", False):
+                    raise
+                # A spill to the CLI that failed (quota, login, timeout) still has z.ai.
+                log(f"[route] the Gemini CLI failed (exit {e.code}); --tag {args.tag} re-runs "
+                    f"on z.ai")
+                fell_back = "gemini-cli"
+                args.model = None
+                _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
+                model_eff = args.model
+                sys_eff, tailored = tailor_system(args.system, model_eff, args.tag, args.no_tailor)
+                text = call_openai_compat(prompt, sys_eff, args.temperature, args.model,
+                                          args.max_tokens, args.base_url, search=args.search,
+                                          reasoning_effort=_zai_effort(args))
         text, jinfo, raw_text = _json_deliver(text, args)
         print(text)
         sys.stdout.flush()
@@ -2913,7 +2957,7 @@ def main():
                  "prompt_chars": len(prompt), "out_chars": len(text),
                  "images": len(images) or None, "tailored": tailored or None,
                  "search": bool(args.search) or None, "think": args.think,
-                 **jinfo,
+                 **jinfo, **({"fallback_from": fell_back} if fell_back else {}),
                  "seconds": round(time.time() - t0, 1), "status": "ok"},
                 output=text, raw_output=raw_text)
         if args.backend == "ollama":

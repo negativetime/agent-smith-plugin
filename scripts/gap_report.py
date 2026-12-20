@@ -56,7 +56,7 @@ SHAPES = [
     {"name": "long-document digest",
      "chars": ["Read"],
      "tag": "long-digest",
-     "route": "gemini.py --tag long-digest (local qwen4-smith; spills: Ollama Cloud deepseek-v4.1-flash, then z.ai glm-5.3)"},
+     "route": "gemini.py --tag long-digest (local qwen4-smith; spills: Ollama Cloud deepseek-v4.1-flash, Gemini CLI, then z.ai glm-5.3)"},
 ]
 
 # Rough cost of one avoided Claude call, for ORDERING only — not a billing
