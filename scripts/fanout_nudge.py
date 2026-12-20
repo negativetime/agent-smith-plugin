@@ -30,7 +30,7 @@ import time
 
 QUIET_BEFORE = int(os.environ.get("SMITH_FANOUT_NUDGE_AFTER", "2"))
 REPEAT_EVERY = max(1, int(os.environ.get("SMITH_FANOUT_NUDGE_EVERY", "3")))
-STATE_DIR = "/tmp/agent-smith-nudge"
+STATE_DIR = os.environ.get("SMITH_NUDGE_STATE_DIR") or "/tmp/agent-smith-nudge"
 ELIGIBLE_TYPES = {"Explore", "general-purpose", ""}
 
 # An explicit read-only DECLARATION outranks everything below it. Measured the
@@ -73,6 +73,19 @@ def _capacity_suffix():
         return ""
 
 
+def _log_fire(session, n, subagent_type):
+    """One line per nudge shown, so a later gap report can tell whether the nudge moved
+    anything (the 08-10 measure of 81 fires had to be rebuilt from transcripts)."""
+    try:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        path = os.environ.get("SMITH_NUDGE_LOG") or os.path.join(here, "data", "nudges.jsonl")
+        with open(path, "a") as fh:
+            fh.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": "fanout",
+                                 "session": session, "n": n, "type": subagent_type}) + "\n")
+    except Exception:
+        pass
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -87,6 +100,14 @@ def main():
     subagent_type = str(tool_input.get("subagent_type") or "")
     if subagent_type not in ELIGIBLE_TYPES:
         return 0
+    # An Explore agent has no write tools, so it IS a read-only dispatch whatever its
+    # prompt says. Until 2026-12-20 the verb filter below ran on it too, so "find where
+    # we fix the cache" was silenced by `fix the`, and a session's first Explore call
+    # was never nudged (QUIET_BEFORE). Measured that day: read-only fan-out 18%
+    # delegated, ~1.35M Claude output tokens in 30 days, while --explore on glm-5.3 was
+    # 8 good / 0 bad. So an Explore call skips the verb filter and is nudged on its
+    # FIRST occurrence in a session; general-purpose keeps both guards.
+    is_explore = subagent_type == "Explore"
 
     # MEASURED 2026-08-10: this hook fired 81/81 times and was ignored 81/81 times
     # — and ignoring it was mostly CORRECT. `subagent-driven-development` spawns
@@ -98,7 +119,7 @@ def main():
     # the good advice too. So: read the prompt, and stay quiet unless it's read-only.
     text = " ".join(str(tool_input.get(k) or "") for k in ("description", "prompt"))
     low = text.lower()
-    if not any(w in low for w in DECLARED_READONLY):
+    if not is_explore and not any(w in low for w in DECLARED_READONLY):
         # No explicit declaration, so fall back to reading the verbs.
         if any(w in low for w in MUTATING_MARKERS):
             return 0
@@ -120,8 +141,10 @@ def main():
     except Exception:
         pass
 
-    if n < QUIET_BEFORE or (n - QUIET_BEFORE) % REPEAT_EVERY != 0:
+    first = 1 if is_explore else QUIET_BEFORE
+    if n < first or (n - first) % REPEAT_EVERY != 0:
         return 0
+    _log_fire(session, n, subagent_type)
 
     description = ""
     try:
@@ -147,8 +170,6 @@ def main():
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
-            "permissionDecisionReason": "agent-smith delegation nudge (non-blocking)",
             "additionalContext": msg,
         }
     }))

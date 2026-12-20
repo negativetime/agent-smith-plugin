@@ -59,19 +59,18 @@ def main():
         pass
 
     msg = (
-        f"[agent-smith] WebSearch #{n} this session. Grounded research has a measured "
-        f"fleet route (research @ gemini-pro: 11 good / 1 bad) that costs no Claude "
-        f"tokens:\n"
+        f"[agent-smith] WebSearch #{n} this session. Grounded research can run on the "
+        f"fleet at no Claude-token cost:\n"
         f'  python3 ~/.claude/skills/agent-smith/scripts/gemini.py --search --tag research "{query}"\n'
-        f"Output lands on stdout with grounding sources on stderr; verify load-bearing "
-        f"claims before using them, then record verdict.py good|bad --tag research. "
+        f"That goes to z.ai GLM + web_search (Josh's cost call, 2026-08-31, reaffirmed "
+        f"12-18). Its failure mode is stale facts with real citations: re-verify every "
+        f"version, date and 'latest X' claim. For a correctness-critical answer that is "
+        f"hard to re-verify, add --model pro (Gemini). Then verdict.py good|bad --tag research. "
         f"Ignore this if you need the answer inline right now — it is a nudge, not a rule."
     )
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "allow",
-            "permissionDecisionReason": "agent-smith delegation nudge (non-blocking)",
             "additionalContext": msg,
         }
     }))

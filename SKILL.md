@@ -434,11 +434,15 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   override (qwen3-coder:30b and gemma4:26b are REMOVED as of 2026-09-22).
 - **Classification / tag / label batches** → `llama3.2:3b` (`--tag classify`; 1g/0b),
   `--consensus gpt-oss:20b` when accuracy matters.
-- **Web research** → `--search --tag research`. `gemini.py` now defaults `--tag research`
-  to **pro** automatically when `--model` is omitted (fixed 2026-07-27 — was silently
-  defaulting to flash, which scored 0g/1b, MISROUTED; pro scores 9g/1b). Passing
-  `--model flash` still works but logs a route warning. The remaining gap is volume, not
-  model choice: 2% delegated as of 07-25 — the blocker is habit, not tooling.
+- **Web research** → `--tag research`. ⚠ **Bare `--tag research` goes to z.ai GLM-5.3 +
+  web_search, NOT Gemini** (Josh's cost call 2026-08-31, reaffirmed 2026-12-18 "stay on GLM
+  to save money"; do not re-propose switching it). He chose it knowing the gap: ledger
+  research glm-5.3 5 good / 16 bad vs gemini-pro 52g/15b, and the 12-12 and 12-14 GLM model
+  surveys missed every Aug-Dec 2026 release. The compensating control is yours: re-verify
+  every version, date and "latest X" claim, and pass `--model pro` by hand when an answer is
+  correctness-critical and hard to re-verify (release/model surveys are the measured worst
+  case). Delegated share: 41% at 12-20, up from 2% at 07-25. The two bullets below are the
+  history behind this.
 - **Research on z.ai — SECOND LANE, NOT A REPLACEMENT (measured 2026-08-10).** z.ai's own
   `web_search` tool works on the Coding Plan endpoint and is wired to `--search` on the
   `openai` backend (z.ai hosts only; `SEARCH_MIN_TOKENS=8000` floor, since grounded runs
@@ -448,8 +452,8 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   Every GLM miss was the same failure — *stale pre-training fact, real citations attached*
   ("Python 3.14.0, released October 7 2025 [2,3]" vs the true 3.14.7 / 2026-08-05).
   Retrieval was fine (5.0 sources/question vs Gemini's 2.6); it answered around them.
-  So: **`--tag research` stays on gemini-pro.** z.ai only takes research when Gemini's
-  monthly cap blows — `gemini.py` now reroutes automatically on a cap-shaped 429 and
+  So (08-10, SUPERSEDED 08-31 by the cost call above): `--tag research` stayed on
+  gemini-pro and z.ai took research only when Gemini's monthly cap blew — `gemini.py` now reroutes automatically on a cap-shaped 429 and
   prints an UNVERIFIED banner; re-verify every version and date it returns.
   `SMITH_NO_FALLBACK=1` disables the reroute. Transient 429s are NOT treated as caps.
 - **Route BLOCK:** `doc-format @ gpt-oss:20b` is 0g/**3b** — do not send doc-format there.
@@ -500,8 +504,8 @@ module at 32000 where ollama.com's `/v1` returned nothing).
 
 **Gemini keeps what only it can do:** `--file` and `--search`. Nothing else routes there by
 default. Deliberately NOT moved: `design` stays on **flash** (flash TIED pro 11.5 on the only
-task both finished — no measured basis to move it) and `research` stays on Gemini because
-`--search` forces cloud and no other backend has web grounding.
+task both finished — no measured basis to move it) and `research` moved to z.ai GLM +
+web_search on 2026-08-31 (Josh's cost call; see Web research above).
 
 ⚠ **z.ai limits CONCURRENCY, not volume:** ~6 requests in flight, then HTTP 429
 `code 1302, Rate limit reached for requests` fires instantly. Keep fan-outs serial-ish.
