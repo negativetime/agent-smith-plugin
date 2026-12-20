@@ -66,7 +66,10 @@ VER_RE = re.compile(r"\b\d+\.\d+(?:\.\d+)?\b")
 
 def run(lane, cmd, item, rep):
     purpose = f"research-eval-1220:{item['id']}:{lane}:r{rep}"
-    full = cmd + [item["q"] + PROMPT_SUFFIX, "--tag", "research", "--purpose", purpose]
+    # gym-eval, not research: an eval is not delegated work, so the gap report must not count it
+    # as offload (12-20's first run did, and lifted research from 45% to 54% for nothing). Grade
+    # the runs with verdict.py --tag research: the grade's own tag puts them in research's score.
+    full = cmd + [item["q"] + PROMPT_SUFFIX, "--tag", "gym-eval", "--purpose", purpose]
     try:
         p = subprocess.run(full, capture_output=True, text=True, timeout=420, stdin=subprocess.DEVNULL)
         answer, err = p.stdout.strip(), p.stderr
