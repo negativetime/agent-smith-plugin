@@ -28,6 +28,7 @@ def check(name, ok, detail=""):
 
 
 TMP = tempfile.mkdtemp(prefix="fanout-")
+LAST = {}
 LOG = os.path.join(TMP, "nudges.jsonl")
 
 
@@ -39,6 +40,7 @@ def hook(subagent_type, description, prompt, session="s1", **extra):
         {"tool_name": "Agent", "session_id": session, "tool_input": ti}),
         capture_output=True, text=True, timeout=30, env=env)
     out = json.loads(r.stdout) if r.stdout.strip() else {}
+    LAST["system"] = out.get("systemMessage")
     return r.returncode, out.get("hookSpecificOutput") or {}
 
 
@@ -54,6 +56,9 @@ check("...the reason gives the smith_agent --explore command",
       "smith_agent.py --explore" in reason and "--question" in reason)
 check("...and how to send it to Claude anyway ([claude])", "[claude]" in reason)
 check("...and never says allow", h.get("permissionDecision") != "allow")
+check("...and tells the user the failed agent is expected (systemMessage)",
+      "fleet" in (LAST.get("system") or "") and "not an error" in (LAST.get("system") or ""),
+      str(LAST.get("system")))
 rc, h = hook("general-purpose", "Find where the cache is invalidated",
              "Read-only: list every call site that clears the thumbnail cache, with path:line.")
 check("general-purpose question declared read-only -> denied", denied(h), str(h)[:160])

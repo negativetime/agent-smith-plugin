@@ -148,7 +148,11 @@ def main():
         f"call with {OPT_OUT} in its description and it will run."
     )
     msg += _capacity_suffix()
-    print(json.dumps({"hookSpecificOutput": {
+    # The deny shows in the UI as a failed agent; this line tells Josh why (2026-12-20, "fix
+    # failed agent": nothing had failed, the hook had sent the question to the fleet).
+    note = (f"agent-smith: \"{description[:60] or 'read-only question'}\" goes to the fleet "
+            f"(smith_agent --explore), not a Claude subagent. Expected, not an error.")
+    print(json.dumps({"systemMessage": note, "hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
         "permissionDecisionReason": msg,
