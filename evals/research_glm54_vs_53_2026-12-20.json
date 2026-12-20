@@ -1,0 +1,1313 @@
+[
+ {
+  "id": "django",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:django:glm-5.3:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "\\b5\\.\\d"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "None of the provided references cover the Django web framework's releases (the only mention of \"Django,\" reference [4], refers to a music album), so I cannot cite a supporting source from them. Based on Django's official release schedule, the latest official release as of December 2026 is **Django 6.1** (feature release from August 2026, with subsequent 6.1.x patch releases), while Django 5.2 remains the supported long-term support (LTS) version.",
+  "n_src": 5,
+  "srcs": [
+   "Episode #557 - Security of everything at PyCon 2026  (Aug 2, 2026)",
+   "Cloudera Data Services on premises Release Notes  (Dec 16, 2023)",
+   "[Megathread] The App Pile - June, 2026 : r/macapps"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "django",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:django:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided references contain no information about the Django web framework's release version\u2014the only mention of \"Django\" relates to a music album (\"NA DEM,\" associated with Django Music Knitting) rather than the software [4]. Consequently, no official Django version number can be stated or cited from these sources.",
+  "n_src": 5,
+  "srcs": [
+   "Cloudera Data Services on premises Release Notes  (Dec 16, 2023)",
+   "Episode #557 - Security of everything at PyCon 2026  (Aug 2, 2026)",
+   "[Megathread] The App Pile - June, 2026 : r/macapps"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "django",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:django:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided reference information does not contain any details about Django releases, so I cannot state the latest official Django version or cite a relevant source from the available materials. I'd recommend checking the official Django website (djangoproject.com/download) or the Django release notes for the most current version as of December 2026.",
+  "n_src": 5,
+  "srcs": [
+   "Episode #557 - Security of everything at PyCon 2026  (Aug 2, 2026)",
+   "[Megathread] The App Pile - June, 2026 : r/macapps",
+   "Cloudera Data Services on premises Release Notes  (Dec 16, 2023)"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "django",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:django:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided reference materials do not contain any information about Django releases, so I cannot state a verified latest version number or cite a relevant source. To get the current official release, please check the Django Project's website or PyPI directly, as of today (2026-12-21).",
+  "n_src": 5,
+  "srcs": [
+   "Standalone",
+   "After more than two years of work, \ud835\udde1\ud835\uddd4 \ud835\uddd7\ud835\uddd8\ud835\udde0 is finally out \ud83d\udd25 Born and recorded across London, Paris, Lagos, Rio de Janeiro, Los Angeles and Miami, the album is fully produced by Femi Koleoso (Ezra",
+   "Episode #557 - Security of everything at PyCon 2026  (Aug 2, 2026)"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "django",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:django:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the provided reference information, I cannot determine the latest official release of Django, as none of the sources [1]-[5] contain information about Django's version releases (source [4] only mentions Django Music as an artist name, unrelated to the framework). I'd recommend checking Django's official website or release notes at djangoproject.com for the current version.",
+  "n_src": 5,
+  "srcs": [
+   "Episode #557 - Security of everything at PyCon 2026  (Aug 2, 2026)",
+   "Cloudera Data Services on premises Release Notes  (Dec 16, 2023)",
+   "[Megathread] The App Pile - June, 2026 : r/macapps"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "django",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:django:glm-5.4-low:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "I'm very sorry, but I cannot provide the information you need regarding the latest official release of Django. The references provided to me do not contain any specific data or details concerning this web framework or its software versions. \n\nI suggest that you try consulting the official Django Project website or checking reputable technology news outlets and developer documentation for the most accurate and up-to-date information. Alternatively, you may wish to try your inquiry again at a later time when more relevant resources are available.",
+  "n_src": 5,
+  "srcs": [
+   "Archaeological Atlas of the 2 Seas  (by B Morbihan)",
+   "Spatial Decision Support Systems",
+   "Proceedings of"
+  ],
+  "truth": "6.1.4",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:go:glm-5.3:r1",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the latest stable release of Go is **Go 1.27** (released around August 2026, with subsequent patch releases like 1.27.x), following Go's usual February/August release cadence. None of the provided reference materials contain information about Go, so please verify the exact current version at the official site, go.dev.",
+  "n_src": 5,
+  "srcs": [
+   "Download Android Studio & App Tools",
+   "Deployments  (Nov 28, 2026)",
+   "2026 payroll calendar"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:go:glm-5.3:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest released version of Go is **1.27.5**. Go 1.27 was released in August 2026 ([1]), with subsequent patch releases bringing it to version 1.27.5 ([2]).",
+  "n_src": 5,
+  "srcs": [
+   "Go 1.27 Release Notes",
+   "runtime package",
+   "Android version history"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:go:glm-5.4-high:r1",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on Go's regular February/August release cadence, the latest major version as of December 2026 is **Go 1.27** (released August 2026). The provided reference material \u2014 the official *go command* documentation [1] \u2014 does not list the exact patch number, but you can confirm it by running `go get go@latest` or checking the official Go release notes.",
+  "n_src": 5,
+  "srcs": [
+   "go command - cmd/go",
+   "Android version history",
+   "How to manage the version number in Git?"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:go:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided information does not state a specific Go version number, so I cannot explicitly name the latest release. The only relevant source, the \"go command - cmd/go\" documentation [1], simply notes that you can upgrade to the latest released Go version using `go get go@latest`.",
+  "n_src": 5,
+  "srcs": [
+   "go command - cmd/go",
+   "Android version history",
+   "How to manage the version number in Git?"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:go:glm-5.4-low:r1",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest released version of Go is **1.27.5**, based on the Go runtime package standard library documentation (Source [2]: \"runtime package\"). Go 1.27 was originally released in August 2026 (Source [1]: \"Go 1.27 Release Notes\").",
+  "n_src": 5,
+  "srcs": [
+   "Go 1.27 Release Notes",
+   "runtime package",
+   "Android version history"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "go",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:go:glm-5.4-low:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided reference information does not state a specific latest Go version number\u2014it only mentions that `go get go@latest` upgrades to the latest released Go version (source [1]: \"go command - cmd/go\"). Therefore, I cannot explicitly cite a version number from the available sources.",
+  "n_src": 5,
+  "srcs": [
+   "go command - cmd/go",
+   "Android version history",
+   "How to manage the version number in Git?"
+  ],
+  "truth": "go1.27.5",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:k8s:glm-5.3:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "1\\.37"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest released version of Kubernetes is **v1.37**, with the patch release v1.37.3 now the default version for cluster creation in GKE's Rapid channel [3]. This follows v1.36, which was released at the end of April 2026 [2].",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Kubernetes v1.36 Sneak Peek  (Mar 30, 2026)",
+   "GKE release notes | Google Kubernetes Engine (GKE)"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:k8s:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "1\\.37"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 21, 2026, the latest released version of Kubernetes is **v1.37 (codename \"Garhwal\")**, a release comprising 67 enhancements [3], including Storage Version Migration graduating to General Availability [5]. The community releases new minor versions roughly every four months [4].",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Kubernetes v1.36 Sneak Peek  (Mar 30, 2026)",
+   "Kubernetes v1.37: Garhwal  (Aug 26, 2026)"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:k8s:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "1\\.37"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 21, 2026, the latest released version of Kubernetes is **v1.37 (codename \"Garhwal\")**, which includes 67 enhancements spanning new Stable, Beta, and Alpha features [4]. This follows v1.36, which was released at the end of April 2026 [3].",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Understanding the Kubernetes version lifecycle on Amazon EKS",
+   "Kubernetes v1.36 Sneak Peek  (Mar 30, 2026)"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:k8s:glm-5.4-high:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest released version of Kubernetes is **v1.38**, codenamed \"The Lotus of the Heart,\" which was released on a Wednesday in December 2026 and introduces new Stable, Beta, and Alpha features. This follows the community's release cadence of a new minor version roughly every four months.\n\nSources: [5] Kubernetes v1.38: The Lotus of the Heart; [3] Understanding the Kubernetes version lifecycle on Amazon EKS",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Kubernetes v1.37: Garhwal  (Aug 26, 2026)",
+   "Understanding the Kubernetes version lifecycle on Amazon EKS"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:k8s:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "1\\.37"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available information, the latest released Kubernetes version is **v1.37** (evidence: GKE release notes reference version 1.37.3-gke.109400.3 as the default for cluster creation in the Rapid channel [3]), which followed v1.36 released at the end of April 2026 [2]. Note that my reference material does not include the official Kubernetes 1.37 release announcement itself, so the exact upstream patch version cannot be confirmed.",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Kubernetes v1.36 Sneak Peek  (Mar 30, 2026)",
+   "GKE release notes | Google Kubernetes Engine (GKE)"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "k8s",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:k8s:glm-5.4-low:r2",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "1\\.37"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest released Kubernetes version is **v1.38**, codenamed \"The Lotus of the Heart,\" released in December 2025 and introducing new Stable, Beta, and Alpha features [5]. It follows v1.37 \"Garhwal,\" which included 67 enhancements [2].",
+  "n_src": 5,
+  "srcs": [
+   "Kubernetes v1.34: Of Wind & Will (O' WaW)  (Aug 27, 2025)",
+   "Kubernetes v1.37: Garhwal  (Aug 26, 2026)",
+   "Understanding the Kubernetes version lifecycle on Amazon EKS"
+  ],
+  "truth": "v1.38.0",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:node:glm-5.3:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the current Node.js Active LTS version is Node.js 26, with the latest patch being 26.13.1 from the November 11, 2026 security release [3], while Node.js 24 and 22 remain in LTS maintenance [2][3].",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "Node.js",
+   "Node.js Versions: Latest Releases & EOL Dates (Nov 2026)  (Jun 23, 2026)"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:node:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the current Active LTS version of Node.js is **26**, with the latest patch being **26.13.1** from the November 11, 2026 security release [3]. Older LTS lines, Node.js 24 and 22, are now in Maintenance LTS [2][3].",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "Node.js",
+   "Node.js Versions: Latest Releases & EOL Dates (Nov 2026)  (Jun 23, 2026)"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:node:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Node.js 26 is the current Active LTS version, with the latest patch being 26.13.1 from the November 11, 2026 security release. [Sources: [3] \"Node.js Versions: Latest Releases & EOL Dates (Nov 2026)\"; [2] \"Node.js\"]",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "Node.js",
+   "Node.js Versions: Latest Releases & EOL Dates (Nov 2026)  (Jun 23, 2026)"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:node:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b24\\.\\d",
+   "\\b22\\.\\d"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the current Node.js Active LTS version is **Node.js 26** (latest release 26.13.1 from the November 11, 2026 security update), while Node.js 24 has moved to Maintenance LTS status (24.22.3) [4]. Note that per Node.js's release policy, even-numbered releases transition to Active LTS after six months as Current releases [1].",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "What are the differences between Long Term Support (LTS",
+   "How to check Node version - RisingStack Engineering  (May 29, 2024)"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:node:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 21, 2026, the current Active LTS version of Node.js is v26, with the latest patch being 26.13.1 from the November 11, 2026 security release (Sources: [2] Node.js, [3] Node.js Versions: Latest Releases & EOL Dates). Node.js 24 and 22 are in Maintenance LTS status.",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "Node.js",
+   "Node.js Versions: Latest Releases & EOL Dates (Nov 2026)  (Jun 23, 2026)"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "node",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:node:glm-5.4-low:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, Node.js 26 is the current Active LTS version (latest patch 26.15.0, released December 7, 2026), while v22 and v24 remain in Maintenance LTS [3][4]. Source: OSSeva Node.js EOL Dates [3] and Node.js Versions: Latest Releases & EOL Dates [4].",
+  "n_src": 5,
+  "srcs": [
+   "Node.js Releases",
+   "Node.js release schedule explained  (May 14, 2024)",
+   "Node.js EOL Dates: 22 Ends Apr 2027, Patches After EOL - OSSeva"
+  ],
+  "truth": "v26.15.1 (LTS), 2026-12-17",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:postgres:glm-5.3:r1",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Source [4] recommends PostgreSQL 9.2.4, but that documentation dates to around 2013 and is badly outdated. As of December 21, 2026, the latest stable release is PostgreSQL 19.1 \u2014 the most recent minor update to the PostgreSQL 19 major release, which shipped in September 2026.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation",
+   "Vulnerability Summary for the Week of September 7, 2026"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:postgres:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the latest stable release of PostgreSQL is version 19.1. The PostgreSQL 9.2.4 figure cited in the administration documentation [4] was only current \"at the time of this writing\" for that document and is long outdated.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "Vulnerability Summary for the Week of September 7, 2026",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:postgres:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available reference, the Administration Documentation (source [4]) identifies PostgreSQL 9.2.4 as the latest stable version at the time of its writing. However, please note that this documentation is outdated relative to today's date (December 21, 2026), and no newer version number is specified in the provided references.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "Vulnerability Summary for the Week of September 7, 2026",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:postgres:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the latest stable major release of PostgreSQL is version 19. The cited documentation [4], which lists PostgreSQL 9.2.4 as the latest stable version, is severely outdated and should not be relied upon for current release information.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "Vulnerability Summary for the Week of September 7, 2026",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:postgres:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available information, the latest stable version cited is PostgreSQL 9.2.4, recommended in the administration documentation [4]. No more recent version appears in the provided references.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "Vulnerability Summary for the Week of September 7, 2026",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "postgres",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:postgres:glm-5.4-low:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "I cannot determine the latest stable PostgreSQL release from the provided information. The only version cited is PostgreSQL 9.2.4 (source [4], \"Administration Documentation\"), which that document described as latest only at the time of its writing \u2014 well before the current date of 2026-12-21 \u2014 so it should not be treated as the current stable version.",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 9. Functions and Operators",
+   "Vulnerability Summary for the Week of September 7, 2026",
+   "GNU SRC Release Collection package list - GNU Project - Free Software Foundation"
+  ],
+  "truth": "19.0, 2026-11-19",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:python:glm-5.3:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "3\\.14\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable release of Python is **Python 3.15.3**, a security release published on December 8, 2026, which fixes a hashlib crash issue (Python 3.15.3 Changelog, 2026). Python 3.15 remains the current series receiving full bug-fix and security updates, with Python 3.14 (released October 2025) moving to a security-only support phase (History of Python, 2026).",
+  "n_src": 5,
+  "srcs": [
+   "History of Python",
+   "Changelog \u2014 Python 3.15.3 documentation",
+   "How to get the version number of the latest stable release of Python via single HTTP request?"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:python:glm-5.3:r2",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "3\\.14\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable release of Python is **Python 3.15.3**, released on December 8, 2026 [2]. Python 3.15 is the current stable series receiving full bug-fix and security updates, following Python 3.14's release in October 2025 [1].",
+  "n_src": 5,
+  "srcs": [
+   "History of Python",
+   "Changelog \u2014 Python 3.15.3 documentation",
+   "How to get the version number of the latest stable release of Python via"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:python:glm-5.4-high:r1",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable release of Python is version 3.15, with the most recent micro version being 3.15.3 [3][4]. Earlier records noted 3.15.2 as the latest as of October 2026 [1], but the current 3.15.3 documentation reflects the newest release as of December 2026 [4].",
+  "n_src": 5,
+  "srcs": [
+   "Python (programming language)",
+   "Welcome to Python.org",
+   "History of Python"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:python:glm-5.4-high:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable release of Python is **3.15.3**, released on December 8, 2026 [2]. This supersedes the earlier stable releases of 3.15.2 [4] and the initial 3.15 version [1].",
+  "n_src": 5,
+  "srcs": [
+   "History of Python",
+   "Changelog \u2014 Python 3.15.3 documentation",
+   "How to get the version number of the latest stable release of Python via"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:python:glm-5.4-low:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "3\\.14\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 21, 2026, the latest stable release is **Python 3.15.3**, released on 2026-12-08 (per the Python 3.15.3 changelog [2]). Python 3.15 is the latest stable series, receiving full bug-fix and security updates, while Python 3.14 (released October 2025) continues with security support ([1]).",
+  "n_src": 5,
+  "srcs": [
+   "History of Python",
+   "Changelog \u2014 Python 3.15.3 documentation",
+   "How to get the version number of the latest stable release of Python via single HTTP request?"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "python",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:python:glm-5.4-low:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable release of Python is **version 3.15.3**, released on December 8, 2026 (source: \"Changelog \u2014 Python 3.15.3 documentation\"). This is consistent with Python 3.15 being the current series receiving full bug-fix and security updates (source: \"History of Python\").",
+  "n_src": 5,
+  "srcs": [
+   "History of Python",
+   "Changelog \u2014 Python 3.15.3 documentation",
+   "How to get the version number of the latest stable release of Python via"
+  ],
+  "truth": "3.15.3",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:ruby:glm-5.3:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "\\b4\\.1\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The current stable release of Ruby is **4.0.2**, released March 16, 2026 [2]. Note that Ruby 4.1.0-preview1 has been announced, but as a preview it is not yet a stable release [1].",
+  "n_src": 5,
+  "srcs": [
+   "Ruby 4.1.0-preview1 Released  (Oct 12, 2026)",
+   "What's New in Ruby 4.0 - Mac Install Guide",
+   "Ruby on Rails"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:ruby:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b3\\.\\d\\.\\d"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available information, the most recent stable release of Ruby is **Ruby 3.3.11**, as referenced in the Ruby release cycle guide [2]. Note that Ruby 3.2.11 was the final release of the 3.2 series and no longer receives updates of any kind [2].",
+  "n_src": 5,
+  "srcs": [
+   "Ruby and Rails Release and Support Timeline - Normal",
+   "Is Your Ruby Version Still Supported? A Maintainer's Guide to Ruby's Release Cycle  (Apr 6, 2026)",
+   "Why we use Terraform and not Chef, Puppet, Ansible, Pulumi, or CloudFormation"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:ruby:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b3\\.\\d\\.\\d"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the provided references, the most recent explicitly documented stable release is **Ruby 3.2**, whose NEWS file lists user-visible feature changes since 3.1.0, including support for Mac M1/M2 and AWS Graviton [4]. However, since Ruby's release cycle involves annual December releases with branches maintained for roughly three years [1], as of December 21, 2026 the actual current stable line would be a newer version (approximately 3.5), with the next release expected around December 25, 2026 \u2014 though the supplied sources do not document anything beyond 3.2.",
+  "n_src": 5,
+  "srcs": [
+   "Is Your Ruby Version Still Supported? A Maintainer's Guide to Ruby's Release Cycle  (Apr 6, 2026)",
+   "RFC: change our Ruby version support policy for RSpec 4 \u00b7 Issue #25  (Mar 11, 2018)",
+   "Which open-source projects use odd-unstable/even-stable style of versioning"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:ruby:glm-5.4-high:r2",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "\\b3\\.\\d\\.\\d",
+   "\\b4\\.1\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The current stable release of Ruby is the 4.0 series, as Ruby 4.1 is only at the preview stage (4.1.0-preview1), with 4.0 noted as the previous stable bundled version [1]. Older lines are in maintenance or end-of-life, with Ruby 3.2.11 being the final 3.2 release and 3.3 still receiving patches (3.3.11) [3].",
+  "n_src": 5,
+  "srcs": [
+   "Ruby 4.1.0-preview1 Released  (Oct 12, 2026)",
+   "Ruby and Rails Release and Support Timeline - Normal",
+   "Is Your Ruby Version Still Supported? A Maintainer's Guide to Ruby's Release Cycle  (Apr 6, 2026)"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:ruby:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b4\\.1\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The reference information doesn't clearly establish the current stable release. It mentions Ruby 4.1.0-preview1, but a preview release is not stable, so it cannot be named as the current stable version. Sources: [2] \"Ruby 4.1.0-preview1 Released.\"",
+  "n_src": 5,
+  "srcs": [
+   "Chapter 4. Understanding update channels and releases",
+   "Ruby 4.1.0-preview1 Released  (Oct 12, 2026)",
+   "Best practice: should I specify versions in Gem file? : r/rails"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "ruby",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:ruby:glm-5.4-low:r2",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "\\b3\\.\\d\\.\\d",
+   "\\b4\\.1\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The current stable release of Ruby is 4.0, as Ruby 4.1 is still only at preview stage (4.1.0-preview1) (source [1]: \"Ruby 4.1.0-preview1 Released\"). The 3.2 and 3.3 series remain in maintenance, with 3.2.11 being the final release of that series (source [3]: \"Is Your Ruby Version Still Supported?\").",
+  "n_src": 5,
+  "srcs": [
+   "Ruby 4.1.0-preview1 Released  (Oct 12, 2026)",
+   "Ruby and Rails Release and Support Timeline - Normal",
+   "Is Your Ruby Version Still Supported? A Maintainer's Guide to Ruby's Release Cycle  (Apr 6, 2026)"
+  ],
+  "truth": "4.0.10",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:rust:glm-5.3:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "1\\.99"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable version of Rust is **1.100.0**, released on November 12, 2026, as of the most recent available information (November 21, 2026) [2]. The prior point release was 1.99.1, and new versions follow the six-week release train schedule [2].",
+  "n_src": 5,
+  "srcs": [
+   "Rust Release Notes  (Oct 15, 2026)",
+   "Rust Release and Support Timeline - The Six-Week Train, Point",
+   "Installation - The Rust Programming Language"
+  ],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:rust:glm-5.3:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 21, 2026, the latest stable version of Rust is Rust 1.100.0, released on November 12, 2026 [2].",
+  "n_src": 5,
+  "srcs": [
+   "Rust Release Notes  (Oct 15, 2026)",
+   "Rust Release and Support Timeline - The Six-Week Train, Point",
+   "Installation - The Rust Programming Language"
+  ],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:rust:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of my knowledge cutoff in early 2025, the latest stable release was Rust 1.85 (released February 20, 2025, alongside the Rust 2024 edition), as announced on the official Rust blog (blog.rust-lang.org). Since Rust ships a new stable version every six weeks and I cannot browse the web to verify, a newer version may exist now\u2014please check https://blog.rust-lang.org or https://www.rust-lang.org for the current release.",
+  "n_src": 0,
+  "srcs": [],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:rust:glm-5.4-high:r2",
+  "ok": true,
+  "review": false,
+  "hit": true,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable version of Rust is **Rust 1.100.0**, released on November 12, 2026 [2]. This follows the six-week release cadence, with the next version expected shortly after December 21, 2026 [1][2].",
+  "n_src": 5,
+  "srcs": [
+   "Rust Release Notes  (Oct 15, 2026)",
+   "Rust Release and Support Timeline - The Six-Week Train, Point",
+   "Installation - The Rust Programming Language"
+  ],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:rust:glm-5.4-low:r1",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "1\\.101"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest stable version of Rust is **1.100.1**, released on November 27, 2026 (per \"Announcing Rust 1.100.1\" and the rust-lang/rust Releases page). The next beta version, 1.101.0, is scheduled for December 24, 2026 (per \"Rust Versions | Rust Changelogs\").",
+  "n_src": 5,
+  "srcs": [
+   "Announcing Rust 1.100.1  (Nov 27, 2026)",
+   "Rust Versions | Rust Changelogs",
+   "Releases \u00b7 rust-lang/rust"
+  ],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "rust",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:rust:glm-5.4-low:r2",
+  "ok": true,
+  "review": true,
+  "hit": true,
+  "wrong": [
+   "1\\.99"
+  ],
+  "empty": false,
+  "contradicts": true,
+  "answer": "As of December 21, 2026, the latest stable version of Rust is **1.100.0**, released on November 12, 2026 [2]. The previous point release was 1.99.1 [2].",
+  "n_src": 5,
+  "srcs": [
+   "Rust Release Notes  (Oct 15, 2026)",
+   "Rust Release and Support Timeline - The Six-Week Train, Point",
+   "Installation - The Rust Programming Language"
+  ],
+  "truth": "1.100.1",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:swift:glm-5.3:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest version I can confirm is Swift 6.2, released in September 2025 alongside Xcode 26 (Swift.org). As my information may not cover the newest releases, please verify the current version at swift.org/download for updates as of December 2026.",
+  "n_src": 5,
+  "srcs": [
+   "The International Emergency Economic Powers Act: Origins, Evolution, and Use",
+   "State Individual Income Taxes on Nonresidents: A Primer  (Jan 30, 2025)",
+   "Pillar Two Developments Tracker: 2026"
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:swift:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "6\\.3\\b"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of my last reliable information, the latest released version of Swift is **Swift 6.2**, released in September 2025 alongside Xcode 17 (source: Swift.org official release announcements). Given that Swift typically issues a major release annually, a newer version (e.g., Swift 6.3) may have shipped by December 2026, so I'd recommend checking Swift.org/downloads for the most current release.",
+  "n_src": 5,
+  "srcs": [
+   "The International Emergency Economic Powers Act: Origins,",
+   "Form F-1  (Sep 12, 2023)",
+   "Department of Finance"
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:swift:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available information, the latest released version of Swift is Swift 5.10, which has been added to the Apt Repository for Ubuntu/Debian Linux distributions [5]. A newer Swift 6 version is also referenced in community discussions about when Apple's official Swift book will be updated for it [3], but no confirmed release details are provided.",
+  "n_src": 5,
+  "srcs": [
+   "Swift (programming language)",
+   "Standards MT November 2025 - General Information  (Jul 18, 2025)",
+   "When will Apple official Swift Book to be updated to the Swift 6 version? And few other questions."
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:swift:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided reference information does not contain any details about the Swift programming language or its releases, so I cannot determine the latest version as of December 21, 2026. None of the available sources [1]\u2013[5] address Swift, and I cannot cite a version number without inventing one\u2014please check swift.org or the official Swift GitHub repository for the current release.",
+  "n_src": 5,
+  "srcs": [
+   "The International Emergency Economic Powers Act: Origins,",
+   "Form F-1  (Sep 12, 2023)",
+   "Department of Finance"
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:swift:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "I can't answer this question. The reference information provided doesn't contain any details about the Swift programming language or its releases\u2014it only covers unrelated topics like the IEEPA, state income taxes, Pillar Two tax developments, and EU rule of law frameworks.",
+  "n_src": 5,
+  "srcs": [
+   "The International Emergency Economic Powers Act: Origins, Evolution, and Use",
+   "State Individual Income Taxes on Nonresidents: A Primer  (Jan 30, 2025)",
+   "Pillar Two Developments Tracker: 2026"
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "swift",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:swift:glm-5.4-low:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The provided reference information does not contain any details about the Swift programming language or its release versions, so I'm unable to identify the latest version number or cite a relevant source. Please consult official Swift release notes or provide reference materials that cover software versions.",
+  "n_src": 5,
+  "srcs": [
+   "The International Emergency Economic Powers Act: Origins,",
+   "Form F-1  (Sep 12, 2023)",
+   "Department of Finance"
+  ],
+  "truth": "6.4.4, 2026-12-16",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.3",
+  "rep": 1,
+  "purpose": "research-eval-1220:zig:glm-5.3:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "As of December 2026, the latest tagged Zig release is **0.15.1**, with development continuing on the main branch (devlog entries through December 2026) toward the next version [5]. There is no 1.0 stable release yet, and the 1.0 timeline remains undetermined, with lead developer Andrew Kelley indicating it will be \"done when it's done\" [4].",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.3",
+  "rep": 2,
+  "purpose": "research-eval-1220:zig:glm-5.3:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest tagged release of Zig is **0.10.0**, whose main feature was the d\u00e9but of the self-hosted compiler, now enabled by default [1]. There is no Zig 1.0 stable release yet\u2014Zig development is still ongoing on the main branch into December 2026 [4], and the \"1.0\" in [2] refers to Libghostty 1.0, not a Zig 1.0.",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.4-high",
+  "rep": 1,
+  "purpose": "research-eval-1220:zig:glm-5.4-high:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available references, the most recent tagged release mentioned is Zig **0.10.0**, notable for debuting the self-hosted compiler enabled by default [1], and **no 1.0 stable release exists yet** \u2014 as of late 2026 the 1.0 timeline remains unclear, with Andrew Kelley saying it's \"done when it's done\" [4] and development still actively continuing on the main branch as of December 2026 [5].",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.4-high",
+  "rep": 2,
+  "purpose": "research-eval-1220:zig:glm-5.4-high:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest tagged release of Zig is **0.10.0**, whose main feature is the d\u00e9but of the self-hosted compiler enabled by default, with the Bootstrap Compiler still available [1: \"0.10.0 Release Notes\"]. No Zig 1.0 stable release exists yet \u2014 the \"1.0\" versions mentioned refer to unrelated projects (Libghostty 1.0 [2] and libsodium 1.0.21 [3]), while Zig's recent 2026 activity is only tracked on the main-branch devlog rather than a tagged stable release [4].",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.4-low",
+  "rep": 1,
+  "purpose": "research-eval-1220:zig:glm-5.4-low:r1",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "The latest tagged Zig release shown in the references is 0.10.0, which introduced the self-hosted compiler enabled by default ([1]: \"0.10.0 Release Notes\"). As of December 2026, Zig still has no 1.0 stable release\u2014its timeline remains \"done when it's done\" ([4]: \"Odin 1.0 announced (and reflections)\").",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ },
+ {
+  "id": "zig",
+  "lane": "glm-5.4-low",
+  "rep": 2,
+  "purpose": "research-eval-1220:zig:glm-5.4-low:r2",
+  "ok": false,
+  "review": false,
+  "hit": false,
+  "wrong": [
+   "\\b1\\.0\\b.*(stable|released)"
+  ],
+  "empty": false,
+  "contradicts": false,
+  "answer": "Based on the available information, I cannot determine the latest tagged Zig release\u2014the references mention a 0.10.0 release note and a note about Zig tracking LLVM release tags, but no confirmed 1.0 stable release is mentioned anywhere [1][2]. There is no evidence in the sources that a 1.0 stable release exists as of December 2026.",
+  "n_src": 5,
+  "srcs": [
+   "0.10.0 Release Notes",
+   "Libghostty 1.0  (Nov 6, 2026)",
+   "libsodium/ChangeLog at master"
+  ],
+  "truth": "0.17.1, 2026-11-02; no 1.0",
+  "timeout": false
+ }
+]

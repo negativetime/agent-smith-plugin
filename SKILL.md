@@ -33,9 +33,12 @@ description: >-
 > 5.4 flash exists). code-draft and doc-format were already 5.4. A z.ai glm-5.4 call with no
 > `--think` sends `reasoning_effort=low` (z.ai's default max ran away, 11-27); the handoff's
 > Anthropic endpoint takes no effort field. Known when chosen: long-digest 0g/1b on 5.4, translate
-> tied 5.3 in the gym, the rest ungraded on 5.4. 12-20 research smoke: 5.4 low gave NO answer and
-> 5.4 high no date/URL where 5.3 answered (both graded bad, n=1). Grade early 5.4 runs on every
-> route. Where older text below says glm-5.3 for a route, this banner wins.
+> tied 5.3 in the gym, the rest ungraded on 5.4. 12-20 RESEARCH EVAL (10 release questions x2,
+> truth read from each project's own source that day; evals/research_glm54_vs_53_2026-12-20.*):
+> glm-5.3 5/20 (14 wrong versions, 1 no-answer), glm-5.4 low 6/20 (9 wrong, 5 no-answer), glm-5.4
+> high 5/20. 5.4 low is no worse and states fewer stale versions, so research stays on it; but
+> GLM research is right only ~1 time in 4: RE-VERIFY every version and date. Grade early 5.4
+> runs on every route. Where older text below says glm-5.3 for a route, this banner wins.
 >
 > ✅ **QWEN4 IS THE LOCAL MODEL (2026-12-13).** `qwen4-smith:35b-a3b` = Qwen4-35B-A3B on
 > Ollama (~35 GB, 65k context, a thinking model), built from `ollama/Modelfile.qwen4-smith`.
