@@ -157,9 +157,15 @@ def still_routed(tag, model, rows, grade_rows, graded=None, now=None):
                and (r.get("ts") or "") > since for r in rows)
 
 
+#: How fanout_nudge's refusal reads in a transcript: that call never ran, so it is no Claude work.
+REFUSED_PREFIX = "[agent-smith] Not dispatched"
+
+
 def readonly_dispatches(days=30, root=None):
     """Claude-side Agent calls in the last `days` that fanout_nudge.readonly_dispatch calls a
-    read-only question (the one rule the hook uses too). Reads transcripts; no network."""
+    read-only question (the one rule the hook uses too), less the ones the hook refused: a refused
+    call never ran (2026-12-20, the first refusal was counted as Claude work). Reads transcripts;
+    no network."""
     import glob
     import fanout_nudge
     root = root or os.path.expanduser("~/.claude/projects")
@@ -169,21 +175,31 @@ def readonly_dispatches(days=30, root=None):
         try:
             if os.path.getmtime(f) < cut:
                 continue
+            asked, refused = set(), set()
             with open(f, errors="ignore") as fh:
                 for line in fh:
-                    if '"Agent"' not in line:
+                    if '"Agent"' not in line and REFUSED_PREFIX not in line:
                         continue
                     try:
                         d = json.loads(line)
                     except ValueError:
                         continue
-                    if d.get("type") != "assistant":
-                        continue
-                    for c in (d.get("message") or {}).get("content") or []:
-                        if isinstance(c, dict) and c.get("type") == "tool_use" \
-                                and c.get("name") == "Agent" \
+                    for c in (d.get("message") or {}).get("content") or [] \
+                            if isinstance(d.get("message"), dict) else []:
+                        if not isinstance(c, dict):
+                            continue
+                        if c.get("type") == "tool_use" and c.get("name") == "Agent" \
+                                and d.get("type") == "assistant" \
                                 and fanout_nudge.readonly_dispatch(c.get("input")):
-                            n += 1
+                            # a call with no id still counts once (never merged)
+                            asked.add(c.get("id") or f"noid-{len(asked)}")
+                        elif c.get("type") == "tool_result":
+                            r = c.get("content")
+                            text = r if isinstance(r, str) else " ".join(
+                                x.get("text", "") for x in r or [] if isinstance(x, dict))
+                            if text.lstrip().startswith(REFUSED_PREFIX):
+                                refused.add(c.get("tool_use_id"))
+            n += len(asked - refused)
         except OSError:
             continue
     return n

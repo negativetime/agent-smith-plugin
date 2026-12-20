@@ -95,6 +95,19 @@ if hasattr(G, "readonly_dispatches"):
                                                 "prompt": prompt}}]}}) + "\n")
     check("fan-out row counts the 2 read-only questions of 5 Agent calls",
           G.readonly_dispatches(30, root), 2)
+    # ...and a read-only question the hook refused never ran: it is no Claude work
+    with open(os.path.join(root, "proj", "s.jsonl"), "a") as f:
+        f.write(_j.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
+                 "id": "toolu_refused", "name": "Agent", "input": {"subagent_type": "Explore",
+                 "description": "Map the store", "prompt": "Find X."}}]}}) + "\n")
+        f.write(_j.dumps({"type": "user", "message": {"content": [{"type": "tool_result",
+                 "tool_use_id": "toolu_refused", "is_error": True,
+                 "content": "[agent-smith] Not dispatched: \"Map the store\" is a read-only question"}]}}) + "\n")
+        f.write(_j.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
+                 "id": "toolu_ran", "name": "Agent", "input": {"subagent_type": "Explore",
+                 "description": "Map the queue", "prompt": "Find Y."}}]}}) + "\n")
+    check("...a refused call is not counted, the one that ran is (2 + 1)",
+          G.readonly_dispatches(30, root), 3)
 else:
     check("fan-out row counts the 2 read-only questions of 5 Agent calls", "no readonly_dispatches", 2)
 
