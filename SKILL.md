@@ -421,8 +421,12 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   goes to **local Qwen4** (`qwen4-smith:35b-a3b`) since 2026-12-20 (Josh). Measured 12-18 on
   the 38 gold-v9-depth papers: Qwen4 kept 27/38 drafts vs glm-5.3 13/38, but ~71 s a run vs
   6 s. Only 28k-99k-character inputs were measured, so an input over **100,000 characters
-  SPILLS to z.ai `glm-5.3` low** (`PAID_SPILL_FOR_TAG`), logged `[route] ... spills`; music
-  mode spills too. A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
+  SPILLS**, logged `[route] ... spills from`; music mode spills too. **A spill goes to Ollama
+  Cloud `deepseek-v4.1-flash:1214-cloud` first** (Josh 12-20 "let's use everything we can":
+  22/38 on 12-18, median 26 s) while the monthly allowance has more than $5 left (read from
+  ollama.com/api/balance, cached 10 min) and the input is at most 360,000 characters (the
+  131072 num_ctx cap in call_ollama). Otherwise, and for every `--batch`, it goes to z.ai
+  `glm-5.3` low (`PAID_SPILL_FOR_TAG`). A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
   `--batch` items stay local (each is capped at 24k characters). **By day it spills too**
   (Josh 12-20) while Claude's work runs or waits in the heavy queue: the queue's own rule,
   read from heavy.py (`model_night`, `hold_reason`; model and remote jobs don't count), logged

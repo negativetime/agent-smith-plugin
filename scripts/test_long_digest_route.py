@@ -21,6 +21,9 @@ TMP = tempfile.mkdtemp(prefix="ld-route-")
 os.environ["HEAVY_DIR"] = TMP                    # music switch lives here, read at import
 os.environ["SMITH_LEDGER"] = os.path.join(TMP, "usage.jsonl")
 os.environ.pop("OLLAMA_MODEL", None)
+# The Ollama Cloud allowance, as the route reads it: "none" = unknown, so a spill goes to z.ai.
+# Probes 8+ set a dollar figure. Never the network.
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
 sys.path.insert(0, HERE)
 SRC = os.environ.get("GEMINI_PY") or os.path.join(HERE, "gemini.py")
 spec = importlib.util.spec_from_file_location("gemini_under_test", SRC)
@@ -108,7 +111,7 @@ check("input at the limit -> still local", where(sent) == f"local {QWEN4}", wher
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
 ok = code == 0 and where(sent) == "cloud glm-5.3" and sent[-1][1].get("reasoning_effort") == "low"
 check("input past the limit -> GLM glm-5.3, effort low", ok, f"exit {code}, {where(sent)}")
-check("the spill is logged", "spills to its cloud route" in err)
+check("the spill is logged", "spills from" in err and "past the 100,000" in err)
 rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
 check("the ledger names the model that answered", rec.get("model") == "glm-5.3", rec.get("model"))
 
@@ -169,7 +172,7 @@ queue({"id": "c-run", "state": "running"})
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
 check("day, Claude's job running -> GLM", code == 0 and where(sent) == "cloud glm-5.3",
       f"exit {code}, {where(sent)}")
-check("the daytime spill is logged with the job", "c-run running" in err)
+check("the daytime spill is logged with the job", "c-run running" in err and "spills from" in err)
 
 queue({"id": "c-q", "state": "queued"})
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
@@ -204,6 +207,50 @@ check("heavy queue unreadable -> local, and said so",
       where(sent) == f"local {QWEN4}" and "could not read the heavy queue" in err,
       f"{where(sent)}")
 queue()
+
+# 8. OLLAMA CLOUD FIRST (Josh 2026-12-20 "let's use everything we can"): a spill goes to
+# deepseek-v4.1-flash on Ollama Cloud while the allowance has more than the $5 reserve.
+CLOUD = "deepseek-v4.1-flash:1214-cloud"
+if hasattr(gemini, "daytime_claude_work"):
+    gemini.HEAVY_PY = os.path.join(HERE, "..", "..", "heavy-queue", "scripts", "heavy.py")
+    gemini._heavy_mod = None
+os.environ["SMITH_OLLAMA_BALANCE"] = "40"
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("past 100k, allowance $40 -> Ollama Cloud deepseek",
+      code == 0 and where(sent) == f"local {CLOUD}", f"exit {code}, {where(sent)}")
+check("the cloud spill names the allowance left", "$40.00 of the allowance left" in err)
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("short input, allowance $40, queue empty -> still Qwen4", where(sent) == f"local {QWEN4}",
+      where(sent))
+open(os.path.join(TMP, "MUSIC"), "w").close()
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+os.remove(os.path.join(TMP, "MUSIC"))
+check("music on, allowance $40 -> Ollama Cloud (a cloud tag is not a local model)",
+      code == 0 and where(sent) == f"local {CLOUD}", f"exit {code}, {where(sent)}")
+daytime(night=False)
+queue({"id": "c-run", "state": "running"})
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("day, Claude's job running, allowance $40 -> Ollama Cloud", where(sent) == f"local {CLOUD}",
+      where(sent))
+queue()
+code, sent, err = run(["--tag", "long-digest"], "x" * 360_001)
+check("past 360k -> z.ai GLM even with allowance (num_ctx cap)", where(sent) == "cloud glm-5.3",
+      where(sent))
+check("the reason is logged", "past the 360,000 sent to Ollama Cloud" in err)
+os.environ["SMITH_OLLAMA_BALANCE"] = "5"
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("allowance at the $5 reserve -> z.ai GLM", where(sent) == "cloud glm-5.3", where(sent))
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("allowance unknown -> z.ai GLM, and said so",
+      where(sent) == "cloud glm-5.3" and "could not be read" in err, where(sent))
+sc = os.path.join(TMP, "soundcheck-probe")
+os.environ["SMITH_OLLAMA_BALANCE"] = "40"
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
+check("SoundCheck cwd, cloud spill -> refused (exit 2), nothing sent",
+      code == 2 and not sent, f"exit {code}, {where(sent)}")
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
+daytime(night=True)
 
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

@@ -371,6 +371,85 @@ PAID_SPILL_FOR_TAG = {
                     "reasoning_effort": "low"},
 }
 
+#: Tried BEFORE PAID_SPILL_FOR_TAG (Josh 2026-12-20: "let's use everything we can", which
+#: lifts the 2026-09-05 gym-only rule for this lane): an Ollama Cloud model, while the monthly
+#: allowance has more than OLLAMA_RESERVE_USD left. deepseek-v4.1-flash kept 22/38 long-digest
+#: drafts on 12-18 (median 26 s) vs glm-5.3's 13/38; kimi-k3.1-pro 20/38 at 48 s. Its context is
+#: 1,048,576 tokens (`ollama show`, 12-20), but call_ollama caps num_ctx at 131072 and whether
+#: Ollama Cloud honours more is unverified, so max_chars keeps an input inside that cap
+#: (~3 characters a token plus output room); a longer one goes to GLM, which has taken 868k.
+#: A --batch never takes it (the batch cost guard refuses metered cloud tags).
+CLOUD_SPILL_FOR_TAG = {
+    "long-digest": {"model": "deepseek-v4.1-flash:1214-cloud", "max_chars": 360_000},
+}
+#: Kept back for agent-gym runs, and so the lane never runs into overage.
+OLLAMA_RESERVE_USD = float(os.environ.get("SMITH_OLLAMA_RESERVE_USD") or 5)
+OLLAMA_BALANCE_CACHE = os.path.expanduser("~/Library/Caches/agent-smith/ollama_balance.json")
+OLLAMA_BALANCE_TTL_S = 600
+
+
+def ollama_cloud_left():
+    """Dollars left in this cycle's Ollama Cloud allowance (GET ollama.com/api/balance, the
+    reading ollama_budget.py uses), or None when it cannot be known. Cached for ten minutes,
+    with the time of the reading, so a burst of calls asks once. SMITH_OLLAMA_BALANCE=<dollars>
+    or =none stands in for the reading (tests)."""
+    fake = os.environ.get("SMITH_OLLAMA_BALANCE")
+    if fake is not None:
+        try:
+            return float(fake)
+        except ValueError:
+            return None
+    try:
+        with open(OLLAMA_BALANCE_CACHE) as f:
+            c = json.load(f)
+        if time.time() - float(c["at"]) < OLLAMA_BALANCE_TTL_S:
+            return float(c["left"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    key = os.environ.get("OLLAMA_API_KEY")
+    if not key:
+        return None
+    try:
+        req = urllib.request.Request("https://ollama.com/api/balance",
+                                     headers={"Authorization": f"Bearer {key}"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            inc = (json.load(r) or {}).get("included") or {}
+        left = float(inc["balance_usd"])
+    except Exception:           # noqa: BLE001 — unknown balance means "do not spend it"
+        return None
+    try:
+        os.makedirs(os.path.dirname(OLLAMA_BALANCE_CACHE), exist_ok=True)
+        with open(OLLAMA_BALANCE_CACHE, "w") as f:
+            json.dump({"at": time.time(), "left": left}, f)
+    except OSError:
+        pass
+    return left
+
+
+def _spill(args, why, n_chars):
+    """Send a local-default call that Qwen4 cannot take to the best cloud route that can:
+    CLOUD_SPILL_FOR_TAG while the allowance has room, else PAID_SPILL_FOR_TAG (z.ai, flat)."""
+    tag, local = args.tag, args.model
+    c = CLOUD_SPILL_FOR_TAG.get(tag)
+    if c is None:
+        reason = "no Ollama Cloud lane for this tag"
+    elif args.batch:
+        reason = "a --batch stays off metered cloud"
+    elif n_chars > c["max_chars"]:
+        reason = f"{n_chars:,} characters is past the {c['max_chars']:,} sent to Ollama Cloud"
+    else:
+        left = ollama_cloud_left()
+        if left is not None and left > OLLAMA_RESERVE_USD:
+            args.backend, args.model = "ollama", c["model"]
+            log(f"[route] {why}: --tag {tag} spills from {local} to Ollama Cloud {c['model']} "
+                f"(${left:.2f} of the allowance left; ${OLLAMA_RESERVE_USD:.0f} kept back)")
+            return
+        reason = ("the Ollama Cloud allowance could not be read" if left is None
+                  else f"the Ollama Cloud allowance is down to ${left:.2f}, the reserve")
+    log(f"[route] {why}: --tag {tag} spills from {local} to z.ai ({reason})")
+    args.model = None
+    _apply_paid_route(args, PAID_SPILL_FOR_TAG[tag])
+
 # --- SoundCheck egress guard (2026-09-05) ---------------------------------------
 #
 # Josh's call: nothing here is sensitive EXCEPT SoundCheck material, which is not his
@@ -2673,25 +2752,20 @@ def main():
             and not _local_needs_images_but_has_none(DEFAULT_LOCAL_FOR_TAG[args.tag], args.file):
         entry = DEFAULT_LOCAL_FOR_TAG[args.tag]
         cfg = entry if isinstance(entry, dict) else {"model": entry}
-        busy = None
-        if args.tag in PAID_SPILL_FOR_TAG and music_blocks(cfg["model"]):
-            log(f"[route] music mode is on: --tag {args.tag} spills from {cfg['model']} to "
-                f"its cloud route")
-            _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
-            cfg = {}
-        elif args.tag in PAID_SPILL_FOR_TAG and (busy := daytime_claude_work()):
-            log(f"[route] daytime and Claude's work is in the heavy queue ({busy}): --tag "
-                f"{args.tag} spills from {cfg['model']} to its cloud route (pass --backend "
-                f"ollama --model {cfg['model']} to run it locally anyway)")
-            _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
-            cfg = {}
-        else:
-            args.backend = "ollama"
-            args.model = cfg["model"]
-            log(f"[cost] --tag {args.tag} defaults to local (--backend ollama --model "
-                f"{args.model}, free/unlimited) — pass --backend gemini to override")
-            if cfg.get("max_chars") and args.tag in PAID_SPILL_FOR_TAG:
-                args._spill_over = cfg["max_chars"]   # checked once the prompt is read
+        args.backend = "ollama"
+        args.model = cfg["model"]
+        log(f"[cost] --tag {args.tag} defaults to local (--backend ollama --model "
+            f"{args.model}, free/unlimited) — pass --backend gemini to override")
+        if args.tag in PAID_SPILL_FOR_TAG:
+            # Decided once the prompt is read (_spill needs its length): why Qwen4 cannot
+            # take this call, if it cannot. Music first: then no local model may run at all.
+            args._spill_over = cfg.get("max_chars")
+            if music_blocks(cfg["model"]):
+                args._spill_why = "music mode is on"
+            elif (busy := daytime_claude_work()):
+                args._spill_why = (f"daytime and Claude's work is in the heavy queue ({busy}; "
+                                   f"--backend ollama --model {cfg['model']} runs it locally "
+                                   f"anyway)")
         floor = cfg.get("min_max_tokens")
         if floor and (args.max_tokens is None or args.max_tokens < floor):
             log(f"[cost] --tag {args.tag} raises --max-tokens to {floor} "
@@ -2749,12 +2823,13 @@ def main():
     if not prompt.strip() and not args.file:
         log("ERROR: no prompt given (pass an argument or pipe text on stdin).")
         sys.exit(2)
+    spill_why = getattr(args, "_spill_why", None)
     spill_over = getattr(args, "_spill_over", None)
-    if spill_over and len(prompt) > spill_over and not (args.batch or args.cascade):
-        log(f"[route] --tag {args.tag}: input is {len(prompt):,} characters, past the "
-            f"{spill_over:,} measured on {args.model}; spills to its cloud route")
-        args.model = None
-        _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
+    if not spill_why and spill_over and len(prompt) > spill_over and not args.batch:
+        spill_why = (f"input is {len(prompt):,} characters, past the {spill_over:,} "
+                     f"measured on {args.model}")
+    if spill_why and not args.cascade:
+        _spill(args, spill_why, len(prompt))
         enforce_soundcheck_guard(args)    # the call now leaves the machine
 
     _note_inputs(stdin_text, args.file, record=not (args.cascade or args.batch),

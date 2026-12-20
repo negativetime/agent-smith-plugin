@@ -180,6 +180,7 @@ try:
         with tempfile.TemporaryDirectory() as d:
             saved = (sys.argv, sys.stdin, os.environ.get("SMITH_LEDGER"))
             os.environ["SMITH_LEDGER"] = os.path.join(d, "usage.jsonl")
+            os.environ["SMITH_OLLAMA_BALANCE"] = "none"   # a long-digest spill -> z.ai
             sys.argv, sys.stdin = ["gemini.py", "--tag", tag, prompt], io.StringIO("")
             try:
                 with contextlib.redirect_stderr(io.StringIO()), \
