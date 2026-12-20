@@ -85,14 +85,19 @@ check("NEW     gemini: gemini-pro-latest" in out and "gym.py --models gemini-pro
 json.dump(BASE, open(SNAP, "w"))
 check(json.load(open(SNAP)) == BASE, "...and the baseline is untouched until --accept")
 
-gone = json.loads(json.dumps(BASE))
-del gone["zai"]["glm-5.3"]
+# The gone id is the one the code's default routes name: glm-5.4 since 2026-12-20 (glm-5.3 before).
+with_54 = json.loads(json.dumps(BASE))
+with_54["zai"]["glm-5.4"] = None
+json.dump(with_54, open(SNAP, "w"))
+gone = json.loads(json.dumps(with_54))
+del gone["zai"]["glm-5.4"]
 del gone["zai"]["glm-5.2"]
 gone["zai"]["glm-6"] = None
 rc, out = run(gone)
-check(rc == 1 and "GONE    zai: glm-5.3  -> still named in" in out and "gemini.py" in out,
-      "a gone id that agent-smith code still names (glm-5.3, a default route): says where")
+check(rc == 1 and "GONE    zai: glm-5.4  -> still named in" in out and "gemini.py" in out,
+      "a gone id that agent-smith code still names (glm-5.4, the z.ai default): says where")
 check("GONE    zai: glm-5.2" in out, "...every gone id is listed")
+json.dump(BASE, open(SNAP, "w"))
 
 ver = json.loads(json.dumps(BASE))
 ver["gemini"]["gemini-3.5-flash"] = "3.5-flash-09-2026"

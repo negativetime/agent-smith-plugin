@@ -19,7 +19,7 @@ beside the claude-mem observer, so the flat-rate z.ai plan fills that role:
     T1 gpt-oss:20b   local, free/private  REMOVED 2026-11-28 (weights deleted); in no
                                           default ladder, reachable only via --ladder
                                           after `ollama pull gpt-oss:20b`
-    T2 glm-5.3       z.ai Coding Plan     flat-rate, $0 marginal
+    T2 glm-5.4       z.ai Coding Plan     flat-rate, $0 marginal (glm-5.3 until 2026-12-20)
     T3 gemini-cli    Google AI Pro login  paid already, text only
 """
 import argparse
@@ -36,7 +36,7 @@ RUNGS = {
     # 32000 is the gym's budget, smaller ones can end in an empty answer.
     "T1": {"backend": "ollama", "model": "qwen4-smith:35b-a3b", "local": True,
            "min_max_tokens": 32000},
-    "T2": {"backend": "openai", "model": "glm-5.3", "local": False,
+    "T2": {"backend": "openai", "model": "glm-5.4", "local": False,
            "base_url": "zai-coding", "min_max_tokens": 32000, "needs_env": "ZAI_API_KEY"},
     "T3": {"backend": "gemini-cli", "model": "pro", "local": False,
            "min_max_tokens": None},

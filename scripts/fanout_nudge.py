@@ -161,7 +161,7 @@ def main():
         f"Several independent questions: one file, separated by '---' lines, run in parallel "
         f"into one fanout.md:\n"
         f"  ... --explore <dir> --fanout questions.txt -j 4 < /dev/null\n"
-        f"Defaults to flat-rate z.ai glm-5.3. Every answer cites path:line and reports how many "
+        f"Defaults to flat-rate z.ai glm-5.4. Every answer cites path:line and reports how many "
         f"citations resolved; re-check the load-bearing ones, then verdict.py good|bad "
         f"--tag subagent-fanout --script smith_agent. Ignore this if the task needs Claude's "
         f"judgment or edits; it's a nudge, not a rule."

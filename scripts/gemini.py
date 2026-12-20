@@ -317,6 +317,12 @@ DEFAULT_LOCAL_FOR_TAG = {
 # `code 1302, Rate limit reached for requests` instantly. Fan-outs must stay serial-ish.
 # PRIVACY IS NOT COVERED BY THIS ENTRY — see the note above DEFAULT_LOCAL_FOR_TAG.
 _ZAI_CODING = "https://api.z.ai/api/coding/paas/v4"
+#: THE z.ai model for every route since 2026-12-20 (Josh: "it should only use GLM 5.4", then
+#: "every GLM route"). Known against it when he chose: long-digest 0 good / 1 bad on 5.4 (it
+#: silently completed 9 identifiers the source truncates, 11-27); translate tied 5/10 with 5.3 in
+#: the gym; research, copy-draft and fan-out never graded on 5.4. 5.4 at z.ai's default effort
+#: (max) ran away, so every 5.4 call without an explicit effort sends "low" (call_openai_compat).
+ZAI_MODEL = "glm-5.4"
 DEFAULT_PAID_FOR_TAG = {
     # 2026-11-27 -> glm-5.4 at reasoning_effort low. Same-day agent-gym head-to-head at
     # --repeat 2 (L2): CODE-GEN 10/10 for all three arms; DESIGN zai-glm-5.4-low 4/4 and
@@ -334,8 +340,10 @@ DEFAULT_PAID_FOR_TAG = {
     # later that day, after its own gym run (see its entry).
     # long-digest moved to DEFAULT_LOCAL_FOR_TAG (Qwen4) on 2026-12-20; its GLM config lives
     # on in PAID_SPILL_FOR_TAG, for inputs past Qwen4's measured band and for music mode.
-    "translate":   {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
-    "copy-draft":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+    "translate":   {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},       # glm-5.3 until 2026-12-20 (27g/4b)
+    "copy-draft":  {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},       # glm-5.3 until 2026-12-20 (6g/0b)
     # doc-format ADDED 2026-09-22, replacing the local route that died with qwen3-coder:30b.
     # Measured, not assumed — agent-gym, this date: zai-glm-5.3 is **28/28** across
     # doc_fidelity_html + doc_fidelity_html_long + doc_shell_verbatim, including **10/10 on
@@ -361,14 +369,15 @@ DEFAULT_PAID_FOR_TAG = {
                     "reasoning_effort": "low"},
     # 2026-11-28: moved here from DEFAULT_LOCAL_FOR_TAG when gpt-oss:20b was removed.
     # glm-5.2 already carried subagent-fanout verdicts (fanout_nudge.py); 5.3 is the bulk tag.
-    "subagent-fanout": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+    "subagent-fanout": {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                        "reasoning_effort": "low"},   # glm-5.3 until 2026-12-20 (8g/0b)
 }
 
 #: Where a local-default tag goes when the local model cannot take the call: an input longer
 #: than the entry's max_chars, or music mode on. Same shape as DEFAULT_PAID_FOR_TAG.
 PAID_SPILL_FOR_TAG = {
-    "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
-                    "reasoning_effort": "low"},
+    "long-digest": {"model": ZAI_MODEL, "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},       # glm-5.3 until 2026-12-20
 }
 
 #: Tried BEFORE PAID_SPILL_FOR_TAG (Josh 2026-12-20: "let's use everything we can", which
@@ -675,7 +684,7 @@ def enforce_batch_cost_guard(items, backend, model, consensus, base_url, allow_m
     log(f"  this manifest has {len(items)} item(s), so it would bill about {calls} "
         "call(s)" + (" (--consensus doubles it)" if len(metered) > 1 else "") + ".")
     log("  Free lanes for a fan-out of this shape:")
-    log("    --backend openai --base-url zai-coding --model glm-5.3   (flat-rate, paid for)")
+    log(f"    --backend openai --base-url zai-coding --model {ZAI_MODEL}   (flat-rate, paid for)")
     log("    --backend fm                                    (on-device Apple model, free, private)")
     log("  or pass --allow-metered if spending the allowance here is deliberate.")
     sys.exit(2)
@@ -783,12 +792,12 @@ ROUTE_WARNINGS = {
     # confirm 12-13 14:13 x3 (L2 rows only reuse the L0 answer on these tasks, so not counted).
     (QWEN4_LOCAL, "translate"): (
         "Qwen4 passed 10 of 20 agent-gym TRANSLATE samples (placeholder form 0 of 4, the two "
-        "word-sense tasks 3 of 8) — keep translate on its default, z.ai glm-5.3."
+        "word-sense tasks 3 of 8) — keep translate on its default, z.ai glm-5.4."
     ),
     (QWEN4_LOCAL, "subagent-fanout"): (
         "Qwen4 found 0 of 2 planted bugs in agent-gym review_precision in all 4 runs (no false "
         "positives). Fine for read-only lookups; for a code review or bug hunt use the "
-        "default (z.ai glm-5.3) or keep it with Claude."
+        "default (z.ai glm-5.4) or keep it with Claude."
     ),
     ("gpt-oss:20b", "doc-format"): (
         "gpt-oss:20b scored 0 good / 3 bad on doc-format in the usage ledger — SKILL.md "
@@ -1105,7 +1114,7 @@ def call_ollama(prompt, system, temperature, model, max_tokens, images=None, thi
         # loading under Logic is exactly what the switch is for.
         log(f"ERROR: music mode is on ({MUSIC_SWITCH}): no local model runs on this Mac, so "
             f"'{model}' was not called. Send this call to a cloud route "
-            "(--backend openai --base-url zai-coding --model glm-5.3 is flat-rate), "
+            f"(--backend openai --base-url zai-coding --model {ZAI_MODEL} is flat-rate), "
             "or wait for `music off`.")
         sys.exit(1)
     msgs = []
@@ -1879,6 +1888,12 @@ def call_openai_compat(prompt, system, temperature, model, max_tokens, base_url,
         body["temperature"] = temperature
     if max_tokens is not None:
         body["max_tokens"] = max_tokens
+    if reasoning_effort is None and _is_zai_base(base) and str(model).startswith("glm-5.4"):
+        # 2026-12-20: every z.ai route is glm-5.4, and at z.ai's default (max) it ran away
+        # (3 of 4 runs EMPTY, 11-27). A call that names no effort gets low; --think wins.
+        reasoning_effort = "low"
+        log("[zai] glm-5.4 with no --think: sending reasoning_effort=low (z.ai's default max "
+            "ran away)")
     if reasoning_effort is not None:
         # z.ai's field (see ZAI_EFFORTS). Other OpenAI-compatible hosts spell reasoning
         # control differently, so refuse rather than send a field they may silently drop.
@@ -2296,7 +2311,7 @@ def run_batch(args, prompt):
     # references/measured-results.md "Vision REPLICATED + extended".
     if args.backend == "openai":
         # An ollama tag is meaningless on a hosted endpoint; pick the Coding Plan model.
-        model = args.model or "glm-5.3"
+        model = args.model or ZAI_MODEL
         if any_img:
             log(f"ERROR: --batch with images needs --backend ollama (local vision, "
                 f"{VISION_LOCAL}); the openai lane here is text-only.")
@@ -2664,7 +2679,7 @@ def main():
                          "hand the SAME prompt to the next rung when an output fails a "
                          "mechanical gate (empty, truncated, bad --json, --gate python syntax "
                          "error, a described-not-done reply). Rungs: T0 llama3.2:3b, T1 "
-                         "gpt-oss:20b (removed 2026-11-28, explicit --ladder only), T2 z.ai glm-5.3, T3 gemini-cli pro (see cascade.py). "
+                         "gpt-oss:20b (removed 2026-11-28, explicit --ladder only), T2 z.ai glm-5.4, T3 gemini-cli pro (see cascade.py). "
                          "Local rungs are skipped when the Mac is overloaded or Ollama is down. "
                          "Text only: incompatible with --backend/--model/--search/--batch/"
                          "--consensus/--think/--schema/--file.")
@@ -2716,7 +2731,7 @@ def main():
             and not args.cascade:
         args.backend = "openai"
         args.base_url = "zai-coding"
-        args.model = "glm-5.3"
+        args.model = ZAI_MODEL                # glm-5.3 until 2026-12-20 (5g/16b)
         if not args.search:
             args.search = True
             log("[route] --tag research implies --search on the z.ai lane")
@@ -2978,20 +2993,20 @@ def main():
                 "no fallback lane available.")
             sys.exit(1)
         log("\n" + "!" * 72)
-        log(f"GEMINI QUOTA EXHAUSTED -> falling back to z.ai GLM-5.3 + web_search")
+        log(f"GEMINI QUOTA EXHAUSTED -> falling back to z.ai {ZAI_MODEL} + web_search")
         log(f"  cause: {e}")
         log("  *** LOWER-ACCURACY LANE: scored 6/10 vs gemini-pro's 10/10 on the")
         log("  *** research eval (evals/research_grounding_eval_glm53_2026-08-31.json).")
         log("  *** Its failure mode is reporting STALE pre-training facts WITH")
         log("  *** real citations attached. RE-VERIFY every version and date.")
         log("!" * 72)
-        text = call_openai_compat(prompt, sys_eff, args.temperature, "glm-5.3",
+        text = call_openai_compat(prompt, sys_eff, args.temperature, ZAI_MODEL,
                                   args.max_tokens,
                                   "https://api.z.ai/api/coding/paas/v4", search=True)
         text, jinfo, raw_text = _json_deliver(text, args)
         print(text)
         sys.stdout.flush()
-        _ledger({"script": "gemini", "backend": "openai", "model": "glm-5.3",
+        _ledger({"script": "gemini", "backend": "openai", "model": ZAI_MODEL,
                  "purpose": _subject(prompt, args.purpose), "tag": args.tag,
                  "prompt_chars": len(prompt), "out_chars": len(text),
                  "search": True, "fallback_from": "gemini-quota-exhausted",

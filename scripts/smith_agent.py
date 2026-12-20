@@ -684,7 +684,7 @@ def chat(model, messages, num_ctx, tools=True):
     if music_blocks(model):
         sys.exit(f"ERROR: music mode is on ({MUSIC_SWITCH}): no local model runs on this Mac, so "
                  f"'{model}' was not called. Use a cloud route (--backend openai --base-url "
-                 f"zai-coding --model glm-5.3 is flat-rate), or wait for `music off`.")
+                 f"zai-coding --model glm-5.4 is flat-rate), or wait for `music off`.")
     payload = {"model": model, "messages": messages, "stream": False,
                "options": {"temperature": 0, "num_ctx": num_ctx,
                            "num_predict": MAX_GEN_TOKENS}}
@@ -762,6 +762,9 @@ def chat_openai(model, messages, base_url, tools=True, api_key=None,
         clean.append(item)
     payload = {"model": model, "messages": clean, "temperature": 0,
                "max_tokens": MAX_GEN_TOKENS}
+    if "z.ai" in base_url and str(model).startswith("glm-5.4"):
+        # z.ai's default effort is max, and glm-5.4 ran away at it (3 of 4 EMPTY, 11-27).
+        payload["reasoning_effort"] = "low"
     if tools:
         payload["tools"] = TOOLS
     data = json.dumps(payload).encode()
@@ -1276,8 +1279,9 @@ def main():
     if EXPLORE and not args.model and not args.backend:
         # Bulk default is the flat-rate GLM Coding Plan: already paid for, $0 marginal,
         # and the lane that scored 10/10 on the first read+summarize fan-out trial.
-        args.backend, args.base_url, args.model = "openai", "zai-coding", "glm-5.3"
-        print("[route] --explore defaults to z.ai glm-5.3 (flat-rate Coding Plan)",
+        # glm-5.3 until 2026-12-20 (8g/0b), then Josh: "it should only use GLM 5.4".
+        args.backend, args.base_url, args.model = "openai", "zai-coding", "glm-5.4"
+        print("[route] --explore defaults to z.ai glm-5.4 (flat-rate Coding Plan)",
               file=sys.stderr)
     args.backend = args.backend or "ollama"
     if args.base_url == "zai-coding":

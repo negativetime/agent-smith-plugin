@@ -26,6 +26,17 @@ description: >-
   it to install or configure Gemini itself.
 ---
 
+> ✅ **EVERY z.ai ROUTE IS `glm-5.4` (2026-12-20, Josh: "it should only use GLM 5.4", every
+> route).** `ZAI_MODEL` in gemini.py: translate, copy-draft, subagent-fanout, research (+ the
+> Gemini-quota research fallback), long-digest's last spill, `--batch` on openai, cascade T2,
+> `smith_agent --explore`, limit_handoff's opus/sonnet slots (haiku stays `glm-5.3-flash`: no
+> 5.4 flash exists). code-draft and doc-format were already 5.4. A z.ai glm-5.4 call with no
+> `--think` sends `reasoning_effort=low` (z.ai's default max ran away, 11-27); the handoff's
+> Anthropic endpoint takes no effort field. Known when chosen: long-digest 0g/1b on 5.4, translate
+> tied 5.3 in the gym, the rest ungraded on 5.4. 12-20 research smoke: 5.4 low gave NO answer and
+> 5.4 high no date/URL where 5.3 answered (both graded bad, n=1). Grade early 5.4 runs on every
+> route. Where older text below says glm-5.3 for a route, this banner wins.
+>
 > ✅ **QWEN4 IS THE LOCAL MODEL (2026-12-13).** `qwen4-smith:35b-a3b` = Qwen4-35B-A3B on
 > Ollama (~35 GB, 65k context, a thinking model), built from `ollama/Modelfile.qwen4-smith`.
 > agent-gym: L3 6/6 + 18/18, code-gen 15/15, struct/extract/grounding/docs/doc-format pass.
@@ -429,7 +440,7 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   plan, flat; Josh 12-20 "add gemini-cli before GLM too": 22/38 at 41 s) for inputs up to
   600,000 bytes (its prompt rides argv; macOS ARG_MAX is 1 MiB). If the CLI fails (quota,
   login, timeout) the call re-runs on z.ai and the ledger row says `fallback_from`. Last, and
-  for every `--batch`, z.ai `glm-5.3` low (`PAID_SPILL_FOR_TAG`). An explicit `--backend
+  for every `--batch`, z.ai `glm-5.4` low (`PAID_SPILL_FOR_TAG`). An explicit `--backend
   gemini-cli` never falls back. A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
   `--batch` items stay local (each is capped at 24k characters). **No daytime rule**: for
   part of 12-20 it spilled by day while Claude's work was in the heavy queue, then Josh removed

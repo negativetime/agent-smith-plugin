@@ -58,7 +58,7 @@ spec.loader.exec_module(gemini)
 QWEN4 = "qwen4-smith:35b-a3b"
 OLLAMA_OK = {"model": QWEN4, "message": {"role": "assistant", "content": "PONG"},
              "done": True, "prompt_eval_count": 1, "eval_count": 1}
-ZAI_OK = {"model": "glm-5.3", "choices": [{"message": {"content": "PONG"},
+ZAI_OK = {"model": "glm-5.4", "choices": [{"message": {"content": "PONG"},
                                            "finish_reason": "stop"}],
           "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
 
@@ -134,23 +134,23 @@ check("50k-character input -> local Qwen4", code == 0 and where(sent) == f"local
 code, sent, err = run(["--tag", "long-digest"], "x" * LIMIT)
 check("input at the limit -> still local", where(sent) == f"local {QWEN4}", where(sent))
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
-ok = code == 0 and where(sent) == "cloud glm-5.3" and sent[-1][1].get("reasoning_effort") == "low"
-check("input past the limit -> GLM glm-5.3, effort low", ok, f"exit {code}, {where(sent)}")
+ok = code == 0 and where(sent) == "cloud glm-5.4" and sent[-1][1].get("reasoning_effort") == "low"
+check("input past the limit -> GLM glm-5.4, effort low", ok, f"exit {code}, {where(sent)}")
 check("the spill is logged", "spills from" in err and "past the 100,000" in err)
 rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
-check("the ledger names the model that answered", rec.get("model") == "glm-5.3", rec.get("model"))
+check("the ledger names the model that answered", rec.get("model") == "glm-5.4", rec.get("model"))
 
 # 3. music mode: no local model may run, so even a short input goes to GLM, not exit 1
 open(os.path.join(TMP, "MUSIC"), "w").close()
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
 os.remove(os.path.join(TMP, "MUSIC"))
-check("music on -> GLM, not an exit", code == 0 and where(sent) == "cloud glm-5.3",
+check("music on -> GLM, not an exit", code == 0 and where(sent) == "cloud glm-5.4",
       f"exit {code}, {where(sent)}")
 
 # 4. an explicit route always wins
 code, sent, err = run(["--tag", "long-digest", "--backend", "openai", "--base-url", "zai-coding",
-                       "--model", "glm-5.3"], "x" * 1_000)
-check("explicit --backend openai stays on GLM", where(sent) == "cloud glm-5.3", where(sent))
+                       "--model", "glm-5.4"], "x" * 1_000)
+check("explicit --backend openai stays on GLM", where(sent) == "cloud glm-5.4", where(sent))
 code, sent, err = run(["--tag", "long-digest", "--backend", "ollama", "--model", QWEN4],
                       "x" * (LIMIT + 5_000))
 check("explicit --backend ollama never spills", where(sent) == f"local {QWEN4}", where(sent))
@@ -226,16 +226,16 @@ check("Claude's job running, allowance $40 -> still Qwen4, no cloud spend",
       where(sent) == f"local {QWEN4}", where(sent))
 queue()
 code, sent, err = run(["--tag", "long-digest"], "x" * 360_001)
-check("past 360k -> z.ai GLM even with allowance (num_ctx cap)", where(sent) == "cloud glm-5.3",
+check("past 360k -> z.ai GLM even with allowance (num_ctx cap)", where(sent) == "cloud glm-5.4",
       where(sent))
 check("the reason is logged", "past the 360,000 sent to Ollama Cloud" in err)
 os.environ["SMITH_OLLAMA_BALANCE"] = "5"
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
-check("allowance at the $5 reserve -> z.ai GLM", where(sent) == "cloud glm-5.3", where(sent))
+check("allowance at the $5 reserve -> z.ai GLM", where(sent) == "cloud glm-5.4", where(sent))
 os.environ["SMITH_OLLAMA_BALANCE"] = "none"
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
 check("allowance unknown -> z.ai GLM, and said so",
-      where(sent) == "cloud glm-5.3" and "could not be read" in err, where(sent))
+      where(sent) == "cloud glm-5.4" and "could not be read" in err, where(sent))
 sc = os.path.join(TMP, "soundcheck-probe")
 os.environ["SMITH_OLLAMA_BALANCE"] = "40"
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
@@ -266,17 +266,17 @@ os.environ["SMITH_OLLAMA_BALANCE"] = "none"
 cli_reset()
 code, sent, err = run(["--tag", "long-digest"], "é" * 300_001)   # 600,002 bytes
 check("past 600,000 bytes (argv limit) -> z.ai, CLI not run",
-      where(sent) == "cloud glm-5.3" and not cli_calls() and "argv" in err,
+      where(sent) == "cloud glm-5.4" and not cli_calls() and "argv" in err,
       f"cli {cli_calls()}, {where(sent)}")
 os.environ["GEMINI_CLI"] = CLI_FAIL
 cli_reset()
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
 rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
-check("CLI fails -> re-run on z.ai glm-5.3 low, one answer",
-      code == 0 and cli_calls() == ["fail"] and where(sent) == "cloud glm-5.3"
+check("CLI fails -> re-run on z.ai glm-5.4 low, one answer",
+      code == 0 and cli_calls() == ["fail"] and where(sent) == "cloud glm-5.4"
       and sent[-1][1].get("reasoning_effort") == "low", f"exit {code}, cli {cli_calls()}, {where(sent)}")
 check("the ledger row names z.ai and fallback_from gemini-cli",
-      rec.get("model") == "glm-5.3" and rec.get("fallback_from") == "gemini-cli", str(rec.get("fallback_from")))
+      rec.get("model") == "glm-5.4" and rec.get("fallback_from") == "gemini-cli", str(rec.get("fallback_from")))
 cli_reset()
 code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
 check("SoundCheck cwd -> refused before the CLI runs", code == 2 and not cli_calls() and not sent,
@@ -288,7 +288,7 @@ code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
 gemini.shutil.which = real_which
 os.environ["GEMINI_CLI"] = CLI_FAIL
 check("no gemini CLI installed -> z.ai, and said so",
-      where(sent) == "cloud glm-5.3" and "not installed" in err, where(sent))
+      where(sent) == "cloud glm-5.4" and "not installed" in err, where(sent))
 cli_reset()
 code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
 check("explicit --backend gemini-cli that fails still exits (no silent reroute)",

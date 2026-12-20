@@ -56,8 +56,11 @@ SC_TOOL = re.compile(r"^(mcp__soundcheck|mcp__plugin_soundcheck)", re.I)
 # 09-12 fork resumed at 156k input tokens. GLM's true ceiling past that is unmeasured.
 ZAI_ENV = {
     "ANTHROPIC_BASE_URL": "https://api.z.ai/api/anthropic",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.3",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.3",
+    # glm-5.4 since 2026-12-20 (Josh: "it should only use GLM 5.4"); the recipe above was measured
+    # on glm-5.3, and this endpoint takes no reasoning_effort, so 5.4 runs at z.ai's default here.
+    # No glm-5.4 flash is in the catalog (fleet_check, 12-20), so the small slot stays on 5.3-flash.
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.4",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.4",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-5.3-flash",
     "API_TIMEOUT_MS": "600000",
 }
