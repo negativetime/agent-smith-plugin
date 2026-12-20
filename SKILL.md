@@ -555,6 +555,18 @@ days, no Ollama Cloud run since September) with GLM already the default route; n
 showed the numbers at the moment of choosing. `python3 "$SKILL/scripts/capacity.py"` gives
 both plans in full.
 
+**Fan-out hook (`fanout_nudge.py`, redesigned 2026-12-20, Josh: "make the fan-out nudge actually
+work").** A read-only question sent to the Agent tool is DENIED, and the denial carries the
+`smith_agent.py --explore` command to run instead. Read-only means an Explore agent, or a
+general-purpose one whose description opens like a question (find, map, trace, ...), names no
+building or review work, and whose prompt says read-only (`readonly_dispatch`, shared with
+gap_report.py). Implementation agents, reviews and other agent types are never touched. To send
+one to Claude anyway (it needs Claude's judgment, or --explore failed on it), re-send it with
+`[claude]` in the description. SoundCheck work is never denied, and `smith_agent` itself now
+refuses to read a SoundCheck tree with a cloud model. Why: the old hook only added a note while
+the subagent ran, so it could change nothing; and the gap report counted all 204 Agent calls in
+30 days as fan-out (~1.63M tokens) when only 6 were read-only questions.
+
 **`--backend gemini-cli` is a separate, already-paid lane** — it runs on Josh's OAuth login
 against the Pro subscription above, so it spends something already bought rather than the
 free API tier. Reach for it when the free API is slow or 429ing. Text-only: pipe file

@@ -150,7 +150,9 @@ def hook(script, payload, extra_env):
     r = subprocess.run([sys.executable, "-B", os.path.join(_HERE, script)],
                        input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=30)
     try:
-        return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        h = json.loads(r.stdout)["hookSpecificOutput"]
+        # fanout_nudge denies with a reason since 2026-12-20; doc_nudge adds context
+        return h.get("permissionDecisionReason") or h.get("additionalContext") or ""
     except Exception:  # noqa: BLE001
         return ""
 
@@ -158,7 +160,10 @@ def hook(script, payload, extra_env):
 real_now = datetime.now(timezone.utc)
 capacity.save(snap(glm(now=real_now), ollama(now=real_now), fetched=real_now))
 session = f"capacity-test-{os.getpid()}"
-fanout_env = {"SMITH_FANOUT_NUDGE_AFTER": "1", "SMITH_FANOUT_NUDGE_EVERY": "1"}
+# The hook's state and fire log go to the temp dir: until 2026-12-20 this test wrote
+# "capacity-test" rows into the real data/nudges.jsonl.
+fanout_env = {"SMITH_NUDGE_STATE_DIR": os.path.join(TMP, "fanout-state"),
+              "SMITH_NUDGE_LOG": os.path.join(TMP, "nudges.jsonl")}
 ctx = hook("fanout_nudge.py", {"tool_name": "Agent", "session_id": session, "tool_input": {
     "subagent_type": "Explore", "description": "find callers",
     "prompt": "Read-only: find every caller of fetch() and summarize."}}, fanout_env)
@@ -178,10 +183,7 @@ ctx = hook("fanout_nudge.py", {"tool_name": "Agent", "session_id": session, "too
     "prompt": "Read-only: find every caller of fetch() and summarize."}}, fanout_env)
 check("smith_agent.py --explore" in ctx and "GLM Coding Plan" not in ctx,
       "fanout_nudge: no GLM line when GLM is on pace")
-try:
-    os.remove(f"/tmp/agent-smith-nudge/{session}.fanout_count")
-except OSError:
-    pass
+
 
 # ---- the SessionStart CLI, end to end ------------------------------------------
 env = dict(os.environ, AGENT_SMITH_CAPACITY_CACHE=capacity.CACHE)

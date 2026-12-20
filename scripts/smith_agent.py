@@ -1335,6 +1335,17 @@ def main():
     REPO_MODE = bool(args.repo)
     WRITE_SCOPE = READ_SCOPE = None
     SCOPE_SRC.clear()
+    # SoundCheck is Listen, Inc.'s IP and never goes to a cloud model (gemini.py has the same
+    # guard). Added 2026-12-20, when the fan-out hook began sending read-only questions here:
+    # --explore defaults to z.ai, and nothing stopped it reading a SoundCheck tree.
+    sc = [p for p in (args.explore, args.repo, args.workdir)
+          if p and "soundcheck" in os.path.realpath(os.path.expanduser(p)).lower()]
+    model_tag = str(args.model or "").rpartition(":")[2] if ":" in str(args.model or "") else ""
+    cloud = args.backend != "ollama" or model_tag == "cloud" or model_tag.endswith("-cloud")
+    if sc and cloud:
+        sys.exit(f"ERROR: refusing to send SoundCheck material to a cloud model ({sc[0]}, "
+                 f"--backend {args.backend} --model {args.model}). Run it locally: "
+                 f"--backend ollama --model qwen4-smith:35b-a3b")
     system = SYSTEM_EXPLORE if EXPLORE else SYSTEM
     if EXPLORE:
         TOOLS = EXPLORE_TOOLS

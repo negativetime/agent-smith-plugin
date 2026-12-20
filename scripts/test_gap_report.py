@@ -78,5 +78,25 @@ rows = [run("d1", "2026-12-01T10:00:00", "m-other", "long-digest"),
 check("recent run on another shape: not live",
       live("long-digest", "m-other", rows, [bad("d1", "long-digest")]), False)
 
+# 6. the fan-out row counts read-only questions only (2026-12-20), not every Agent call
+if hasattr(G, "readonly_dispatches"):
+    import json as _j, tempfile as _t
+    root = _t.mkdtemp(prefix="gap-tx-")
+    os.makedirs(os.path.join(root, "proj"))
+    calls = [("Explore", "Map Player code", "Find X."),
+             ("general-purpose", "Implement Task 9: the Orbit page", "Do not modify other files."),
+             ("general-purpose", "Review plan 4 Task 3", "Read-only review."),
+             ("general-purpose", "Find where the cache is cleared", "Read-only: list call sites."),
+             ("code-reviewer", "Find bugs", "Read-only.")]
+    with open(os.path.join(root, "proj", "s.jsonl"), "w") as f:
+        for kind, desc, prompt in calls:
+            f.write(_j.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use",
+                     "name": "Agent", "input": {"subagent_type": kind, "description": desc,
+                                                "prompt": prompt}}]}}) + "\n")
+    check("fan-out row counts the 2 read-only questions of 5 Agent calls",
+          G.readonly_dispatches(30, root), 2)
+else:
+    check("fan-out row counts the 2 read-only questions of 5 Agent calls", "no readonly_dispatches", 2)
+
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

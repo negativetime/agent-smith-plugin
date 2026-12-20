@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import subprocess
+import time
 import sys
 from collections import Counter
 
@@ -51,6 +52,10 @@ SHAPES = [
      "route": "gemini.py --backend ollama --model qwen3-vl:4b --file shot.png"},
     {"name": "read-only subagent fan-out",
      "tools": ["Agent"],
+     # Counted from transcripts with fanout_nudge.readonly_dispatch, NOT the audit's Agent
+     # total: until 2026-12-20 all 204 Agent calls counted, 198 of them implementation agents
+     # and reviews that --explore cannot take, so the row claimed ~1.63M tokens for ~6 calls.
+     "counter": "readonly_agent",
      "tag": "subagent-fanout",
      "route": "smith_agent.py --explore (z.ai glm-5.4, the subagent-fanout route)"},
     {"name": "long-document digest",
@@ -152,6 +157,38 @@ def still_routed(tag, model, rows, grade_rows, graded=None, now=None):
                and (r.get("ts") or "") > since for r in rows)
 
 
+def readonly_dispatches(days=30, root=None):
+    """Claude-side Agent calls in the last `days` that fanout_nudge.readonly_dispatch calls a
+    read-only question (the one rule the hook uses too). Reads transcripts; no network."""
+    import glob
+    import fanout_nudge
+    root = root or os.path.expanduser("~/.claude/projects")
+    cut = time.time() - days * 86400
+    n = 0
+    for f in glob.glob(os.path.join(root, "*", "*.jsonl")):
+        try:
+            if os.path.getmtime(f) < cut:
+                continue
+            with open(f, errors="ignore") as fh:
+                for line in fh:
+                    if '"Agent"' not in line:
+                        continue
+                    try:
+                        d = json.loads(line)
+                    except ValueError:
+                        continue
+                    if d.get("type") != "assistant":
+                        continue
+                    for c in (d.get("message") or {}).get("content") or []:
+                        if isinstance(c, dict) and c.get("type") == "tool_use" \
+                                and c.get("name") == "Agent" \
+                                and fanout_nudge.readonly_dispatch(c.get("input")):
+                            n += 1
+        except OSError:
+            continue
+    return n
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--audit", default=AUDIT, help="path to token_audit.json")
@@ -188,7 +225,8 @@ def main():
 
     actions = []
     for s in SHAPES:
-        claude_calls = sum(calls.get(t, 0) for t in s.get("tools", []))
+        claude_calls = (readonly_dispatches() if s.get("counter") == "readonly_agent"
+                        else sum(calls.get(t, 0) for t in s.get("tools", [])))
         claude_mchars = sum(chars.get(c, 0) for c in s.get("chars", [])) / 1e6
         tagged_n = by_tag.get(s["tag"], 0)
         legacy_pred = LEGACY.get(s["tag"])
