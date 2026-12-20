@@ -166,16 +166,21 @@ try:
             code = e.code
         check(code == 2 and not sent, f"call_openai_compat {base} effort={effort!r} -> exit {code}")
 
-    # 12. a tag route that carries reasoning_effort sends it on a real main() run
+    # 12. a tag route that carries reasoning_effort sends it on a real main() run.
+    # long-digest is local (Qwen4) since 2026-12-20, so it reaches z.ai only by SPILLING: an
+    # input past the local entry's max_chars. The prompt here is one character past it.
     import tempfile
+    ROUTE = dict(gemini.DEFAULT_PAID_FOR_TAG, **gemini.PAID_SPILL_FOR_TAG)
     for tag in ("doc-format", "long-digest", "code-draft"):
-        want = gemini.DEFAULT_PAID_FOR_TAG[tag].get("reasoning_effort")
+        want = ROUTE[tag].get("reasoning_effort")
+        local = gemini.DEFAULT_LOCAL_FOR_TAG.get(tag)
+        prompt = "x" * (local["max_chars"] + 1) if isinstance(local, dict) and local.get("max_chars") else "hi"
         check(want in gemini.ZAI_EFFORTS, f"--tag {tag} route carries reasoning_effort={want!r}")
         sent = _capture(ZAI_ANSWER)
         with tempfile.TemporaryDirectory() as d:
             saved = (sys.argv, sys.stdin, os.environ.get("SMITH_LEDGER"))
             os.environ["SMITH_LEDGER"] = os.path.join(d, "usage.jsonl")
-            sys.argv, sys.stdin = ["gemini.py", "--tag", tag, "hi"], io.StringIO("")
+            sys.argv, sys.stdin = ["gemini.py", "--tag", tag, prompt], io.StringIO("")
             try:
                 with contextlib.redirect_stderr(io.StringIO()), \
                         contextlib.redirect_stdout(io.StringIO()):
@@ -191,9 +196,9 @@ try:
             led = os.path.join(d, "usage.jsonl")
             rec = json.loads(open(led).readline()) if os.path.exists(led) else {}
         got = sent[-1].get("reasoning_effort") if sent else "<no request>"
-        check(not sent or sent[-1].get("model") == gemini.DEFAULT_PAID_FOR_TAG[tag]["model"],
+        check(bool(sent) and sent[-1].get("model") == ROUTE[tag]["model"],
               f"main() --tag {tag} -> asked for the route's model "
-              f"{gemini.DEFAULT_PAID_FOR_TAG[tag]['model']!r}")
+              f"{ROUTE[tag]['model']!r}")
         check(got == want and rec.get("think") == want,
               f"main() --tag {tag} -> sent reasoning_effort={got!r}, ledger think={rec.get('think')!r}")
 finally:

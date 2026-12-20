@@ -56,7 +56,7 @@ SHAPES = [
     {"name": "long-document digest",
      "chars": ["Read"],
      "tag": "long-digest",
-     "route": "gemini.py --tag long-digest (z.ai glm-5.3; gpt-oss:20b was removed 2026-11-28)"},
+     "route": "gemini.py --tag long-digest (local qwen4-smith since 2026-12-20; over 100k chars spills to z.ai glm-5.3)"},
 ]
 
 # Rough cost of one avoided Claude call, for ORDERING only — not a billing

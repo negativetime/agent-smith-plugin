@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Probes for the long-digest route (2026-12-20): Qwen4 locally, GLM past its measured band.
+
+In-process main() runs with urlopen faked, the ledger in a temp dir and the music switch in a
+temp HEAVY_DIR. No model is called.
+    python3 -B scripts/test_long_digest_route.py
+GEMINI_PY=path/to/old/gemini.py runs the same probes against another copy.
+"""
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import sys
+import tempfile
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TMP = tempfile.mkdtemp(prefix="ld-route-")
+os.environ["HEAVY_DIR"] = TMP                    # music switch lives here, read at import
+os.environ["SMITH_LEDGER"] = os.path.join(TMP, "usage.jsonl")
+os.environ.pop("OLLAMA_MODEL", None)
+sys.path.insert(0, HERE)
+SRC = os.environ.get("GEMINI_PY") or os.path.join(HERE, "gemini.py")
+spec = importlib.util.spec_from_file_location("gemini_under_test", SRC)
+gemini = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gemini)
+
+QWEN4 = "qwen4-smith:35b-a3b"
+OLLAMA_OK = {"model": QWEN4, "message": {"role": "assistant", "content": "PONG"},
+             "done": True, "prompt_eval_count": 1, "eval_count": 1}
+ZAI_OK = {"model": "glm-5.3", "choices": [{"message": {"content": "PONG"},
+                                           "finish_reason": "stop"}],
+          "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+
+
+class _Resp:
+    def __init__(self, payload):
+        self.b = json.dumps(payload).encode()
+
+    def read(self):
+        return self.b
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def run(argv, prompt, cwd=None):
+    """main() once. Returns (exit code, [(url, body)], stderr)."""
+    sent = []
+
+    def fake(req, timeout=None):
+        url = req.full_url
+        body = json.loads(req.data.decode()) if req.data else {}
+        sent.append((url, body))
+        return _Resp(OLLAMA_OK if "11434" in url else ZAI_OK)
+
+    real, here = urllib.request.urlopen, os.getcwd()
+    urllib.request.urlopen = fake
+    saved = sys.argv, sys.stdin
+    sys.argv = ["gemini.py", *argv, prompt]
+    sys.stdin = io.StringIO("")
+    err, code = io.StringIO(), 0
+    try:
+        if cwd:
+            os.chdir(cwd)
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            gemini.main()
+    except SystemExit as e:
+        code = e.code or 0
+    finally:
+        os.chdir(here)
+        urllib.request.urlopen = real
+        sys.argv, sys.stdin = saved
+    return code, sent, err.getvalue()
+
+
+fails = 0
+
+
+def check(name, ok, detail=""):
+    global fails
+    fails += not ok
+    print(f"{'PASS' if ok else 'FAIL'} {name}" + (f"   [{detail}]" if not ok and detail else ""))
+
+
+def where(sent):
+    if not sent:
+        return "nothing sent"
+    url, body = sent[-1]
+    return f"{'local' if '11434' in url else 'cloud'} {body.get('model')}"
+
+
+LIMIT = 100_000
+
+# 1. an input inside the measured band goes to Qwen4 on this Mac
+code, sent, err = run(["--tag", "long-digest"], "x" * 50_000)
+check("50k-character input -> local Qwen4", code == 0 and where(sent) == f"local {QWEN4}",
+      f"exit {code}, {where(sent)}")
+
+# 2. exactly at the limit still local; one past it spills to GLM at reasoning_effort low
+code, sent, err = run(["--tag", "long-digest"], "x" * LIMIT)
+check("input at the limit -> still local", where(sent) == f"local {QWEN4}", where(sent))
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+ok = code == 0 and where(sent) == "cloud glm-5.3" and sent[-1][1].get("reasoning_effort") == "low"
+check("input past the limit -> GLM glm-5.3, effort low", ok, f"exit {code}, {where(sent)}")
+check("the spill is logged", "spills to its cloud route" in err)
+rec = [json.loads(l) for l in open(os.environ["SMITH_LEDGER"])][-1]
+check("the ledger names the model that answered", rec.get("model") == "glm-5.3", rec.get("model"))
+
+# 3. music mode: no local model may run, so even a short input goes to GLM, not exit 1
+open(os.path.join(TMP, "MUSIC"), "w").close()
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+os.remove(os.path.join(TMP, "MUSIC"))
+check("music on -> GLM, not an exit", code == 0 and where(sent) == "cloud glm-5.3",
+      f"exit {code}, {where(sent)}")
+
+# 4. an explicit route always wins
+code, sent, err = run(["--tag", "long-digest", "--backend", "openai", "--base-url", "zai-coding",
+                       "--model", "glm-5.3"], "x" * 1_000)
+check("explicit --backend openai stays on GLM", where(sent) == "cloud glm-5.3", where(sent))
+code, sent, err = run(["--tag", "long-digest", "--backend", "ollama", "--model", QWEN4],
+                      "x" * (LIMIT + 5_000))
+check("explicit --backend ollama never spills", where(sent) == f"local {QWEN4}", where(sent))
+
+# 5. SoundCheck material may run locally, but a spill to the cloud must refuse it
+sc = os.path.join(TMP, "soundcheck-probe")
+os.makedirs(sc, exist_ok=True)
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000, cwd=sc)
+check("SoundCheck cwd, short input -> local", code == 0 and where(sent) == f"local {QWEN4}",
+      f"exit {code}, {where(sent)}")
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1), cwd=sc)
+check("SoundCheck cwd, spill -> refused (exit 2), nothing sent to the cloud",
+      code == 2 and not any("11434" not in u for u, _ in sent), f"exit {code}, {where(sent)}")
+
+# 6. other local tags keep their behaviour: classify never spills
+code, sent, err = run(["--tag", "classify"], "x" * (LIMIT + 1))
+check("classify past 100k stays local", where(sent) == f"local {QWEN4}", where(sent))
+
+print("\nALL PASS" if not fails else f"\n{fails} FAILED")
+sys.exit(1 if fails else 0)

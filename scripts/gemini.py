@@ -253,6 +253,14 @@ DEFAULT_LOCAL_FOR_TAG = {
     # over 3 runs of the 4-page suite. images_only: a PDF or mixed call keeps Gemini's --file.
     "vision-prescreen": {"model": VISION_LOCAL, "images_only": True},
     # subagent-fanout (gpt-oss:20b) moved to DEFAULT_PAID_FOR_TAG on glm-5.3 on 11-28.
+    # long-digest: Qwen4 since 2026-12-20 (Josh: "route long-digest to qwen4"). The 12-18
+    # head-to-head on the 38 gold-v9-depth papers (~/Library/Caches/agent-smith-h2h/2026-12-18):
+    # Qwen4 kept 27/38 drafts (173 facts) vs glm-5.3 13/38 (89), every other arm 20-22; median
+    # 71 s a run vs GLM's 6 s. Those inputs were 28k-99k characters, so only that band is
+    # measured: a longer input SPILLS to the GLM route in PAID_SPILL_FOR_TAG (13 of 188 GLM
+    # long-digest calls since 11-20 were over 180k, 7 over 350k, the biggest 868k: past what
+    # Qwen4's 65k-131k window holds). Music mode spills too, instead of exiting.
+    "long-digest": {"model": QWEN4_LOCAL, "max_chars": 100_000},
 }
 # PRIVACY OVERRIDE (2026-07-28): long-digest moved to DEFAULT_PAID_FOR_TAG below for the
 # general case, but content with credentials/PII/anything sensitive must still be sent here
@@ -324,8 +332,8 @@ DEFAULT_PAID_FOR_TAG = {
     # doc-format input the same day: low = finish stop, 17.3 KB answer, 0 reasoning tokens,
     # 34 s; high = finish length, EMPTY, 31998 reasoning tokens, 512 s. code-draft moved
     # later that day, after its own gym run (see its entry).
-    "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
-                    "reasoning_effort": "low"},
+    # long-digest moved to DEFAULT_LOCAL_FOR_TAG (Qwen4) on 2026-12-20; its GLM config lives
+    # on in PAID_SPILL_FOR_TAG, for inputs past Qwen4's measured band and for music mode.
     "translate":   {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
     "copy-draft":  {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
     # doc-format ADDED 2026-09-22, replacing the local route that died with qwen3-coder:30b.
@@ -354,6 +362,13 @@ DEFAULT_PAID_FOR_TAG = {
     # 2026-11-28: moved here from DEFAULT_LOCAL_FOR_TAG when gpt-oss:20b was removed.
     # glm-5.2 already carried subagent-fanout verdicts (fanout_nudge.py); 5.3 is the bulk tag.
     "subagent-fanout": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000},
+}
+
+#: Where a local-default tag goes when the local model cannot take the call: an input longer
+#: than the entry's max_chars, or music mode on. Same shape as DEFAULT_PAID_FOR_TAG.
+PAID_SPILL_FOR_TAG = {
+    "long-digest": {"model": "glm-5.3", "base_url": _ZAI_CODING, "min_max_tokens": 32000,
+                    "reasoning_effort": "low"},
 }
 
 # --- SoundCheck egress guard (2026-09-05) ---------------------------------------
@@ -552,6 +567,30 @@ def enforce_batch_cost_guard(items, backend, model, consensus, base_url, allow_m
     log("    --backend fm                                    (on-device Apple model, free, private)")
     log("  or pass --allow-metered if spending the allowance here is deliberate.")
     sys.exit(2)
+
+
+def _apply_paid_route(args, cfg):
+    """Point this call at a z.ai GLM route from DEFAULT_PAID_FOR_TAG or PAID_SPILL_FOR_TAG."""
+    args.backend = "openai"
+    args.base_url = cfg["base_url"]
+    args.model = cfg["model"]
+    log(f"[paid] --tag {args.tag} defaults to the z.ai GLM Coding Plan "
+        f"(--backend openai --model {args.model}) — flat-rate subscription, "
+        f"already paid for, marginal cost $0 — pass --backend/--model to override")
+    # Reasoning models spend part of the budget on a hidden channel before writing
+    # visible content — a floor calibrated for one task shape can leave another
+    # shape returning EMPTY (measured: 2000 was fine for code-draft, long-digest
+    # needed 8000). Only ever raises the ceiling, never lowers an explicit --max-tokens.
+    floor = cfg.get("min_max_tokens")
+    if floor and (args.max_tokens is None or args.max_tokens < floor):
+        log(f"[paid] --tag {args.tag} raises --max-tokens to {floor} "
+            f"(reasoning-budget floor for this shape) — pass --max-tokens to override")
+        args.max_tokens = floor
+    effort = cfg.get("reasoning_effort")
+    if effort and args.think is None:
+        args.think = effort
+        log(f"[paid] --tag {args.tag} sends reasoning_effort={effort} (z.ai's default "
+            f"max ran away on this shape) — pass --think to override")
 
 
 def enforce_soundcheck_guard(args):
@@ -2585,36 +2624,24 @@ def main():
         pass          # the ladder picks every rung; the per-tag tables do not apply
     elif args.backend is None and args.model is None and not args.search \
             and args.tag in DEFAULT_PAID_FOR_TAG:
-        cfg = DEFAULT_PAID_FOR_TAG[args.tag]
-        args.backend = "openai"
-        args.base_url = cfg["base_url"]
-        args.model = cfg["model"]
-        log(f"[paid] --tag {args.tag} defaults to the z.ai GLM Coding Plan "
-            f"(--backend openai --model {args.model}) — flat-rate subscription, "
-            f"already paid for, marginal cost $0 — pass --backend/--model to override")
-        # Reasoning models spend part of the budget on a hidden channel before writing
-        # visible content — a floor calibrated for one task shape can leave another
-        # shape returning EMPTY (measured: 2000 was fine for code-draft, long-digest
-        # needed 8000). Only ever raises the ceiling, never lowers an explicit --max-tokens.
-        floor = cfg.get("min_max_tokens")
-        if floor and (args.max_tokens is None or args.max_tokens < floor):
-            log(f"[paid] --tag {args.tag} raises --max-tokens to {floor} "
-                f"(reasoning-budget floor for this shape) — pass --max-tokens to override")
-            args.max_tokens = floor
-        effort = cfg.get("reasoning_effort")
-        if effort and args.think is None:
-            args.think = effort
-            log(f"[paid] --tag {args.tag} sends reasoning_effort={effort} (z.ai's default "
-                f"max ran away on this shape) — pass --think to override")
+        _apply_paid_route(args, DEFAULT_PAID_FOR_TAG[args.tag])
     elif args.backend is None and args.model is None and not args.search \
             and args.tag in DEFAULT_LOCAL_FOR_TAG \
             and not _local_needs_images_but_has_none(DEFAULT_LOCAL_FOR_TAG[args.tag], args.file):
         entry = DEFAULT_LOCAL_FOR_TAG[args.tag]
         cfg = entry if isinstance(entry, dict) else {"model": entry}
-        args.backend = "ollama"
-        args.model = cfg["model"]
-        log(f"[cost] --tag {args.tag} defaults to local (--backend ollama --model "
-            f"{args.model}, free/unlimited) — pass --backend gemini to override")
+        if args.tag in PAID_SPILL_FOR_TAG and music_blocks(cfg["model"]):
+            log(f"[route] music mode is on: --tag {args.tag} spills from {cfg['model']} to "
+                f"its cloud route")
+            _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
+            cfg = {}
+        else:
+            args.backend = "ollama"
+            args.model = cfg["model"]
+            log(f"[cost] --tag {args.tag} defaults to local (--backend ollama --model "
+                f"{args.model}, free/unlimited) — pass --backend gemini to override")
+            if cfg.get("max_chars") and args.tag in PAID_SPILL_FOR_TAG:
+                args._spill_over = cfg["max_chars"]   # checked once the prompt is read
         floor = cfg.get("min_max_tokens")
         if floor and (args.max_tokens is None or args.max_tokens < floor):
             log(f"[cost] --tag {args.tag} raises --max-tokens to {floor} "
@@ -2672,6 +2699,13 @@ def main():
     if not prompt.strip() and not args.file:
         log("ERROR: no prompt given (pass an argument or pipe text on stdin).")
         sys.exit(2)
+    spill_over = getattr(args, "_spill_over", None)
+    if spill_over and len(prompt) > spill_over and not (args.batch or args.cascade):
+        log(f"[route] --tag {args.tag}: input is {len(prompt):,} characters, past the "
+            f"{spill_over:,} measured on {args.model}; spills to its cloud route")
+        args.model = None
+        _apply_paid_route(args, PAID_SPILL_FOR_TAG[args.tag])
+        enforce_soundcheck_guard(args)    # the call now leaves the machine
 
     _note_inputs(stdin_text, args.file, record=not (args.cascade or args.batch),
                  stdin_is_prompt=args.prompt is None)

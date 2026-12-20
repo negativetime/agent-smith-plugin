@@ -418,9 +418,14 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   measured 0/4-false-positive run (`--max-tokens` floor raised to 8192, `gpt-oss:20b`'s
   profile clause now demands a quoted line + restated guard before any finding).
 - **Long-document digest** (logs, transcripts, CSVs, contracts) → bare `--tag long-digest`
-  now defaults to the paid GLM Coding Plan (see DEFAULT-TO-PAID above). Route explicitly to
-  `--backend ollama --model gpt-oss:20b` (131k ctx) for anything sensitive — that's a
-  privacy call the default can't make for you.
+  goes to **local Qwen4** (`qwen4-smith:35b-a3b`) since 2026-12-20 (Josh). Measured 12-18 on
+  the 38 gold-v9-depth papers: Qwen4 kept 27/38 drafts vs glm-5.3 13/38, but ~71 s a run vs
+  6 s. Only 28k-99k-character inputs were measured, so an input over **100,000 characters
+  SPILLS to z.ai `glm-5.3` low** (`PAID_SPILL_FOR_TAG`), logged `[route] ... spills`; music
+  mode spills too. A spill re-runs the SoundCheck guard (SC material stays local or exits 2).
+  `--batch` items stay local (each is capped at 24k characters). Heavy-queue day rule still
+  applies to batches of these: a local model by day only when short and nothing of Claude's
+  runs. (`gpt-oss:20b`, the old private route, was removed 11-28.)
 - **Screenshot / vision prescreen** → `--tag vision-prescreen --file shot.png` (local
   `qwen3-vl:4b`, tall captures cut along blank rows automatically; original 4 pages 100% / 0
   invented, tall web page 7/8 (12-15);
@@ -465,7 +470,7 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
 - **doc-format routes to z.ai `glm-5.4` at `reasoning_effort` low (2026-11-27).** Gym-gated
   first: `zai-glm-5.4-low` 12/12 on the three doc tasks at `--repeat 4`, median 10 s, bloat
   1.25x. Its ledger record starts at zero, so grade every run with proof until it earns a
-  tier. long-digest stays on `glm-5.3` low: 5.4 silently completed truncated identifiers
+  tier. long-digest stayed on `glm-5.3` low (local Qwen4 since 12-20): 5.4 silently completed truncated identifiers
   in a manual digest (graded bad). The 5.3 history below is kept for the record.
 - **(history) doc-format routed to z.ai `glm-5.3` (`DEFAULT_PAID_FOR_TAG`, 2026-09-22).** Gated
   before adding, per this file's own rule: **28/28** across `doc_fidelity_html`,
