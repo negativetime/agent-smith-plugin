@@ -120,23 +120,36 @@ def trust_for(tag, rows, grade_rows):
     return out
 
 
-def still_routed(tag, model, rows, grade_rows):
-    """True if `tag` work was sent to `model` again AFTER the last bad verdict on it.
+# A misroute is "being sent" only if it happened lately: the same ~30 days the Claude-side
+# counts cover. Without it, two claim-check prompts tagged research on 2026-08-08 kept
+# gpt-oss:20b flagged long after the model was removed (2026-11-28).
+LIVE_DAYS = 30
+
+
+def still_routed(tag, model, rows, grade_rows, graded=None, now=None):
+    """True if `tag` work was sent to `model` again AFTER the last bad verdict on it, and
+    within the last LIVE_DAYS.
 
     Distinguishes a live misroute (keep warning) from one already closed in code or
     habit (stop warning). Timestamps are ISO-8601, so string compare is chronological.
+    `rows` are real delegations (what counts as "sent again"); `graded` are the runs a
+    grade may name, gym evals included, the same rows trust_for() scores. Reading the bad
+    grade from `rows` alone missed every bad on a gym run, and a model with no bad found
+    read as live: glm-5.4 stayed flagged on long-digest for a gym grade (fixed 2026-12-20).
     """
+    from datetime import datetime, timedelta
+    graded = rows if graded is None else graded
+    cutoff = ((now or datetime.now()) - timedelta(days=LIVE_DAYS)).isoformat(timespec="seconds")
     last_bad = ""
-    for r, v in grades.judged(rows, grade_rows):
+    for r, v in grades.judged(graded, grade_rows):
         if v["verdict"] != "bad":
             continue
-        if r.get("model") != model or (v.get("tag") or "untagged") != tag:
+        if grades.default_route(r, v) != (tag, model):
             continue
         last_bad = max(last_bad, r.get("ts") or "")
-    if not last_bad:
-        return True
+    since = max(last_bad, cutoff)
     return any(r.get("model") == model and r.get("tag") == tag
-               and (r.get("ts") or "") > last_bad for r in rows)
+               and (r.get("ts") or "") > since for r in rows)
 
 
 def main():
@@ -220,7 +233,7 @@ def main():
             # ignore the report. Live == the shape was actually sent there again after
             # the verdict that condemned it (2026-07-28).
             bad = [m for m, (g, b) in trust.items() if b and not g
-                   if still_routed(s["tag"], m, rows, grade_rows)]
+                   if still_routed(s["tag"], m, rows, grade_rows, graded=all_rows)]
             if bad:
                 actions.append((0, f"MISROUTED: {s['name']} is being sent to "
                                    f"{', '.join(bad)}, which the ledger scores 0-good. "
