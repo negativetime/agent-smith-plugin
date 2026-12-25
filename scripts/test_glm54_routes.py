@@ -101,6 +101,8 @@ def main_run(argv, prompt="hi"):
 
 
 # 2. real main() runs: the bare tags that go to z.ai ask for glm-5.4 at effort low
+# (research goes to Ollama Cloud since 12-24; with no allowance to read it falls back here)
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
 for tag in ("translate", "copy-draft", "subagent-fanout", "research"):
     code, sent, err = main_run(["--tag", tag])
     zai = [b for u, b in sent if "z.ai" in u]

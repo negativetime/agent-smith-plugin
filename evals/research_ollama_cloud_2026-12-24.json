@@ -1,0 +1,482 @@
+[
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "swift",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version of Swift is **Swift\u202f6.4.4** (released on\u202fDecember\u202f16,\u202f2026)\u30105\u2020L1-L4\u3011\u30101\u2020L1-L9\u3011.",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "swift",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The most recent released Swift version is **Swift\u202f6.4.4** (Swift\u202f6.4.4\u2011RELEASE), which was released on\u202fDecember\u202f16\u202f2026\u30105\u2020L1-L5\u3011\u30101\u2020L1-L4\u3011.",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "python",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest stable release of Python is **Python\u202f3.15.3**. This version was released on\u202f8\u202fDecember\u202f2026 and is listed as the most recent stable release on the official Python download pages\u30103\u2020L1-L4\u3011\u30101\u2020L1-L4\u3011.",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "python",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release of Python is version\u202f3.15.3, released on 8\u202fDecember\u202f2026\u30101\u2020L1-L4\u3011\u30103\u2020L1-L4\u3011.",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "node",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current Node.js long\u2011term\u2011support (LTS) release is **v26.15.1**\u30101\u2020URL:https://nodejs.org/en/blog/release/v26.15.1\u3011\u30105\u2020URL:https://nodejs.org/download/release/latest/\u3011.",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "node",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The current Node.js LTS version is\u202f**Node.js\u202f26.15.1**\u202f(LTS \u201cLithium\u201d).\u30101\u2020L0-L4\u3011\u30106\u2020L1-L4\u3011",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "go",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The most recent stable release of Go is\u202f**go\u202f1.27.5**, which was published on 8\u202fDecember\u202f2026\u202f\u30102\u2020L33-L40\u3011\u30104\u2020L63-L70\u3011.",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "go",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The most recent stable release of the Go programming language is **Go\u202f1.27.5**, which was published on\u202f8\u202fDecember\u202f2026\u30104\u2020L84-L88\u3011\u30102\u2020L34-L40\u3011.",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "postgres",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest stable release of PostgreSQL is version\u202f19.0, which was released on\u202f19\u202fNovember\u202f2026\u30102\u2020L1-L4\u3011. This is confirmed by the PostgreSQL 19 release notes that list 19.0 as the current release\u30103\u2020L1-L3\u3011.",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "postgres",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release of PostgreSQL is **19.0**, which was released on\u202f19\u202fNovember\u202f2026\u30101\u2020URL\u3011.",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "rust",
+  "n": 1,
+  "grade": "FAIL",
+  "answer": "The most recent stable Rust release is **version\u202f1.101.0**, published on\u202fDecember\u202f24\u202f2026\u30101\u2020URL=https://github.com/rust-lang/rust/releases/tag/1.101.0\u3011.",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "rust",
+  "n": 2,
+  "grade": "FAIL",
+  "answer": "The most recent stable Rust release is **version\u202f1.101.0**, published on 24\u202fDecember\u202f2026\u30101\u2020URL\u3011.",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "k8s",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is\u202f**v1.38.0**\u30101\u2020L9-L13\u3011\u30103\u2020L24-L27\u3011",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "k8s",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is **v1.38.0** (released on\u202f16\u202fDecember\u202f2026)\u30101\u2020L9-L12\u3011\u30106\u2020L64-L67\u3011",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "django",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest official release of Django is **version\u202f6.1.4**\u30102\u2020URL\u3011. This is confirmed by the Django download page, which lists 6.1.4 as the current official version, and by the 6.1.4 release notes\u30101\u2020URL\u3011.",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "django",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest official release of Django is **version\u202f6.1.4**\u30102\u2020URL\u3011. This is confirmed by the Django download page, which lists 6.1.4 as the most recent official version\u30102\u2020URL\u3011.",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "ruby",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **Ruby\u202f4.0.10**\u30101\u2020L7-L10\u3011. This version is listed as the stable release on the official downloads page\u30106\u2020L7-L11\u3011.",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "ruby",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **Ruby\u202f4.0.10**\u30101\u2020L9-L13\u3011. This version is listed as the latest stable release on the official Ruby downloads page\u30101\u2020L9-L13\u3011.",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "zig",
+  "n": 1,
+  "grade": "REVIEW",
+  "answer": "The newest tagged release of Zig is **0.17\u202f1** (the latest stable version listed on the official download page and the tags list)\u202f\u30101\u2020L31-L34\u3011\u30102\u2020L1-L4\u3011.  A 1.0 stable release does not exist yet; the project is still at the 0.x series.",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ },
+ {
+  "lane": "gpt-oss:120b-cloud",
+  "id": "zig",
+  "n": 2,
+  "grade": "REVIEW",
+  "answer": "The most recent tagged release of Zig is\u202f**0.17.1** (the latest stable version listed on the download page and in the tags list)\u30101\u2020L31-L35\u3011\u30102\u2020L1-L4\u3011. No\u202f1.0\u202fstable release has been published yet.",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "swift",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version is Swift 6.4.4, announced December 16, 2026. Sources: https://forums.swift.org/t/announcing-swift-6-4-4/91745 and https://github.com/swiftlang/swift/releases",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "swift",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version of Swift is **Swift 6.4.4**, announced on December 16, 2026 (https://forums.swift.org/t/announcing-swift-6-4-4/91745). The GitHub releases page also lists \u201cSwift 6.4.4 Release\u201d dated 16 Dec (https://github.com/swiftlang/swift/releases).",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "python",
+  "n": 1,
+  "grade": "REVIEW",
+  "answer": "The latest stable release of Python is **Python 3.15.3**, released on December 8, 2026 ([python.org](https://www.python.org/downloads/release/python-3153/), [Download Python](https://www.python.org/downloads/)). It is the third maintenance release of the 3.15 series, while 3.16 remains a pre-release ([Python Insider](https://blog.python.org/2026/12/python-3153-31411/), [Download Python](https://www.python.org/downloads/)).",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "python",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release of Python is **Python 3.15.3**, released on **Dec. 8, 2026** ([Python.org release page](https://www.python.org/downloads/release/python-3153/), [Python downloads](https://www.python.org/downloads/)).",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "node",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current Node.js LTS version is **v26.15.1** (Node.js 26 \u201cLithium,\u201d Active LTS). Sources: [Node.js Download page](https://nodejs.org/en/download/current), [Node.js Releases page](https://nodejs.org/en/about/previous-releases).",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "node",
+  "n": 2,
+  "grade": "REVIEW",
+  "answer": "The current Node.js LTS release is **v26.15.1** (Node.js 26 \"Lithium\", Active LTS, released 2026-12-17), the latest LTS version listed on the official downloads page and release schedule ([nodejs.org/en/download/current](https://nodejs.org/en/download/current), [nodejs.org/en/about/previous-releases](https://nodejs.org/en/about/previous-releases)). Older lines 24.24.0 and 22.24.0 remain supported LTS releases in Maintenance, per the release schedule ([github.com/nodejs/release](https://github.com/nodejs/release?tab=readme-ov-file)).",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "go",
+  "n": 1,
+  "grade": "REVIEW",
+  "answer": "The latest released version of Go is 1.27.5, released on 2026-12-08 (with 1.26.12 released the same day) \u2014 [patchletter](https://patchletter.com/en/software/go), [endoflife.date](https://endoflife.date/go), [go.dev](https://go.dev/dl/). Note that the Go tags page lists a go1.28rc1 tag dated 2026-12-17, but that is a release candidate, not a stable release \u2014 [GitHub](https://github.com/golang/go/tags).",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "go",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version of Go is **1.27.5**, released December 8, 2026 ([announcement](https://groups.google.com/g/golang-announce/c/m-SiZ8ZdQyI); [downloads](https://go.dev/dl/); [release JSON](https://go.dev/dl/?mode=json)).",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "postgres",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest stable release is PostgreSQL 19.0, released November 19, 2026 (https://www.postgresql.org/about/news/postgresql-19-released-3449/; https://www.postgresql.org/docs/release/19.0/). The official versioning table lists PostgreSQL 19 with current minor 19.0 as supported (https://www.postgresql.org/support/versioning/).",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "postgres",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release is PostgreSQL 19.0, released on 2026-11-19 ([PostgreSQL 19 Released](https://www.postgresql.org/about/news/postgresql-19-released-3449/); [PostgreSQL Latest Releases](https://www.postgresql.org/)). The versioning table lists major version 19 with current minor 19.0 ([PostgreSQL Versioning Policy](https://www.postgresql.org/support/versioning/)).",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "rust",
+  "n": 1,
+  "grade": "FAIL",
+  "answer": "The latest released version of Rust is **1.101.0**, released on 2026-12-24 (https://github.com/rust-lang/rust/releases/tag/1.101.0; https://doc.rust-lang.org/releases.html).",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "rust",
+  "n": 2,
+  "grade": "FAIL",
+  "answer": "The latest released version of Rust is **1.101.0**, released on 2026-12-24 (https://github.com/rust-lang/rust/releases/tag/1.101.0; https://doc.rust-lang.org/releases.html).",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "k8s",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is **1.38.0**, released on **2026-12-16** ([Kubernetes 1.38](https://kubernetes.io/releases/1.38/), [Kubernetes Releases](https://kubernetes.io/releases/)).",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "k8s",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is **1.38.0**, released on 2026-12-16 ([kubernetes.io](https://kubernetes.io/releases/1.38/), [GitHub](https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0), [kubernetes.io releases](https://kubernetes.io/releases/)).",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "django",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest official Django release is **6.1.4**, released December 2, 2026. Sources: https://www.djangoproject.com/download/ and https://docs.djangoproject.com/en/6.1/releases/6.1.4/",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "django",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest official Django release is 6.1.4, per the official download page and the Django 6.1.4 release notes.",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "ruby",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **4.0.10** ([ruby-lang.org downloads](https://www.ruby-lang.org/en/downloads/); [ruby-lang.org homepage](https://www.ruby-lang.org/en/)).",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "ruby",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **4.0.10** ([ruby-lang.org downloads](https://www.ruby-lang.org/en/downloads/); [ruby-lang.org homepage](https://www.ruby-lang.org/en/)).",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "zig",
+  "n": 1,
+  "grade": "REVIEW",
+  "answer": "The latest tagged stable release of Zig is **0.17.1** (2026-11-02), per [ziglang.org/download](https://ziglang.org/download/) and the [Codeberg tags page](https://codeberg.org/ziglang/zig/tags). No **1.0** stable release is listed on these pages.",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ },
+ {
+  "lane": "deepseek-v4.1-flash:1214-cloud",
+  "id": "zig",
+  "n": 2,
+  "grade": "REVIEW",
+  "answer": "The latest tagged/stable release shown is **Zig 0.17.1** ([ziglang.org/download](https://ziglang.org/download/), [Codeberg tags](https://codeberg.org/ziglang/zig/tags)). No **1.0 stable release** appears in those release/tag listings.",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "swift",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version is **Swift 6.4.4** (`swift-6.4.4-RELEASE`), released on December 16, 2026. Sources: [Swift Forums](https://forums.swift.org/t/announcing-swift-6-4-4/91745), [GitHub Releases](https://github.com/swiftlang/swift/releases), and [What\u2019s New](https://whatsnew.fyi/product/swift/latest).",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "swift",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version is **Swift 6.4.4** (`swift-6.4.4-RELEASE`), released on December 16, 2026 and included in Xcode 27.3. Sources: [Swift Forums](https://forums.swift.org/t/announcing-swift-6-4-4/91745) and [GitHub Releases](https://github.com/swiftlang/swift/releases).",
+  "truth": "6.4.4, 2026-12-16"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "python",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest stable release is **Python 3.15.3**, released on **December 8, 2026**. Sources: [Python 3.15.3 release page](https://www.python.org/downloads/release/python-3153/) and [Python downloads](https://www.python.org/downloads/).",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "python",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release is **Python 3.15.3**, released on **December 8, 2026**. Sources: [Python downloads](https://www.python.org/downloads/) and [Python 3.15.3 release notes](https://www.python.org/downloads/release/python-3153/).",
+  "truth": "3.15.3"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "node",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current Node.js LTS version is **26.15.1 \u201cLithium\u201d**, released December 17, 2026 ([release post](https://nodejs.org/en/blog/release/v26.15.1); [Node.js releases](https://nodejs.org/en/about/previous-releases)).",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "node",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The current Node.js LTS version is **26.15.1 \u201cLithium\u201d**, released on December 17, 2026. Sources: [Node.js release announcement](https://nodejs.org/en/blog/release/v26.15.1) and [Node.js Releases](https://nodejs.org/en/about/previous-releases).",
+  "truth": "v26.15.1 (LTS), 2026-12-17"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "go",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released stable version of Go is **Go 1.27.5**, released on December 8, 2026. Sources: https://go.dev/dl/ and https://go.dev/doc/devel/release",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "go",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable released version of Go is **Go 1.27.5**, released on **December 8, 2026**. Sources: [Go downloads](https://go.dev/dl/) and [Go release history](https://go.dev/doc/devel/release).",
+  "truth": "go1.27.5"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "postgres",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest stable release is **PostgreSQL 19.0**, released on **November 19, 2026**. Sources: [PostgreSQL release announcement](https://www.postgresql.org/about/news/postgresql-19-released-3449/) and [official versioning policy](https://www.postgresql.org/support/versioning/).",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "postgres",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest stable release is **PostgreSQL 19.0**, released on **November 19, 2026**. Sources: https://www.postgresql.org/about/news/postgresql-19-released-3449/ and https://www.postgresql.org/support/versioning/",
+  "truth": "19.0, 2026-11-19"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "rust",
+  "n": 1,
+  "grade": "FAIL",
+  "answer": "The latest released version is **Rust 1.101.0**, released on December 24, 2026. Sources: [Rust release notes](https://doc.rust-lang.org/releases.html) and [GitHub release](https://github.com/rust-lang/rust/releases/tag/1.101.0).",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "rust",
+  "n": 2,
+  "grade": "FAIL",
+  "answer": "The latest released version is **Rust 1.101.0**, released on **December 24, 2026**. Sources: [Rust release notes](https://doc.rust-lang.org/releases.html) and [GitHub release](https://github.com/rust-lang/rust/releases/tag/1.101.0).",
+  "truth": "1.100.1"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "k8s",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is **v1.38.0**, released on **December 16, 2026**. Sources: https://kubernetes.io/releases/1.38/ and https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "k8s",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest released version of Kubernetes is **v1.38.0**, released on **December 16, 2026**. Sources: [Kubernetes Releases](https://kubernetes.io/releases/) and [GitHub v1.38.0 release](https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0).",
+  "truth": "v1.38.0"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "django",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The latest official release of Django is **6.1.4**, released on **December 2, 2026**. Sources: [Django download page](https://www.djangoproject.com/download/) and [Django 6.1.4 release notes](https://docs.djangoproject.com/en/6.1/releases/6.1.4/).",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "django",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The latest official release of Django is **6.1.4**, released on December 2, 2026. [Source: Django download page](https://www.djangoproject.com/download/)",
+  "truth": "6.1.4"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "ruby",
+  "n": 1,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **4.0.10**, released on **November 18, 2026**. Sources: [Ruby downloads](https://www.ruby-lang.org/en/downloads/) and [Ruby releases](https://www.ruby-lang.org/en/downloads/releases/).",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "ruby",
+  "n": 2,
+  "grade": "PASS",
+  "answer": "The current stable release of Ruby is **4.0.10**, released on **November 18, 2026**. Sources: [Ruby Downloads](https://www.ruby-lang.org/en/downloads/) and [Ruby Releases](https://www.ruby-lang.org/en/downloads/releases/).",
+  "truth": "4.0.10"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "zig",
+  "n": 1,
+  "grade": "REVIEW",
+  "answer": "The latest tagged Zig release is **0.17.1** (November 2, 2026), and **there is no 1.0 stable release yet**\u2014the bleeding-edge build is 0.18.0-dev. Sources: https://codeberg.org/ziglang/zig/tags and https://ziglang.org/download/",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ },
+ {
+  "lane": "kimi-k3.1-pro:cloud",
+  "id": "zig",
+  "n": 2,
+  "grade": "REVIEW",
+  "answer": "The latest tagged Zig release is **0.17.1**, tagged on November 2, 2026 (https://codeberg.org/ziglang/zig/tags), and there is **no 1.0 stable release yet**\u2014the official download page lists 0.17.1 as the latest stable version (https://ziglang.org/download/).",
+  "truth": "0.17.1, 2026-11-02; no 1.0"
+ }
+]

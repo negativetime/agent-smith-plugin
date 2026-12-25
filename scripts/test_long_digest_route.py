@@ -371,12 +371,15 @@ check("hold off: an explicit --backend gemini-cli runs with no warning",
       code == 0 and cli_calls() == ["ok"] and "held until" not in err, f"exit {code}")
 # The date written in the code, read against fixed days.
 os.environ.pop("SMITH_GEMINI_HOLD_UNTIL")
-check("the code's own date is 2027-01-01 (Josh 12-23: 'tapped out for the month')",
-      getattr(gemini, "GEMINI_HOLD_UNTIL", None) == "2027-01-01",
+check("the code holds Gemini for good (Josh 12-24: 'get Gemini out of the running')",
+      getattr(gemini, "GEMINI_HOLD_UNTIL", None) == "always",
       str(getattr(gemini, "GEMINI_HOLD_UNTIL", None)))
-check("on 2026-12-31 the lanes are held until 2027-01-01",
-      _hold is not None and _hold(datetime.date(2026, 12, 31)) == "2027-01-01")
-check("on 2027-01-01 they are not", _hold is not None and _hold(datetime.date(2027, 1, 1)) is None)
+check("held on any day, 2026 or 2036",
+      _hold is not None and bool(_hold(datetime.date(2026, 12, 31))) and bool(_hold(datetime.date(2036, 1, 1))))
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2027-01-01"
+check("a date still works: held the day before, not on the day",
+      _hold is not None and _hold(datetime.date(2026, 12, 31)) == "2027-01-01"
+      and _hold(datetime.date(2027, 1, 1)) is None)
 os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
 check("SMITH_GEMINI_HOLD_UNTIL=off lifts it",
       _hold is not None and _hold(datetime.date(2026, 12, 31)) is None)

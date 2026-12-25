@@ -26,20 +26,27 @@ description: >-
   it to install or configure Gemini itself.
 ---
 
-> ⚠ **GEMINI LANES ARE HELD UNTIL 2027-01-01 (Josh 12-23: "Gemini is tapped out for the month,
-> we should use cloud models on Ollama").** They sit under a **$20 a month cap** he keeps
-> "mostly for experiments": the CLI is NOT a flat, already-paid lane, whatever older text below
-> says. On 12-23 it answered 429 after about 1,190 judge calls, then hung (a hung CLI costs
-> its whole 600 s timeout). In code since 12-24 (`gemini_hold()` in gemini.py): a long-digest
-> spill skips the CLI, `--cascade` skips T3, and a call that names `--backend gemini|gemini-cli`,
-> or lands on Gemini because no table routes its tag, still runs, behind a WARNING printed
-> where the request is made. Use z.ai, or Ollama
-> Cloud (`--backend ollama --model gpt-oss:120b-cloud --think low`, or
-> `deepseek-v4.1-flash:1214-cloud --think low`; never SoundCheck material). No Gemini as judge,
-> second reader or fallback. `SMITH_GEMINI_HOLD_UNTIL=YYYY-MM-DD` moves the date, `=off` lifts
-> it. The date is Claude's reading of "for the month" (the cap may reset on a billing date
-> instead), so try one small call before trusting the lane again. After the hold: experiments
-> and `--file`/`--search` only, never a bulk fan-out another lane can carry.
+> ⚠ **GEMINI IS OUT OF THE RUNNING (Josh 2026-12-24; on 12-23 "tapped out for the month").** Its
+> lanes sit under a **$20 a month cap** he keeps "mostly for experiments"; on 12-23 the CLI
+> answered 429 after about 1,190 judge calls, then hung. `gemini_hold()` in gemini.py: no route
+> picks Gemini by itself (a long-digest spill skips the CLI, `--cascade` skips T3, research
+> never names it). A call that names `--backend gemini|gemini-cli`, or lands on Gemini because
+> no table routes its tag, still runs behind a WARNING. `SMITH_GEMINI_HOLD_UNTIL=off` brings it
+> back for one call or shell. Wherever older text below offers Gemini, `--model pro` or
+> `gemini-cli` as a route, a fallback, a judge or a second reader, this banner wins.
+>
+> ✅ **WEB RESEARCH IS ON OLLAMA CLOUD (Josh 2026-12-24: "Use Ollama Cloud for web").** Bare
+> `--tag research` asks ollama.com's own web search (`/api/web_search`, `OLLAMA_API_KEY`), puts
+> up to 8 pages in front of the question and has `gpt-oss:120b-cloud` (`--think low`) answer
+> from them, in 2 to 4 s. Measured the same day on the ten release questions, twice a lane
+> (`evals/research_ollama_cloud_2026-12-24.*`): gpt-oss and `kimi-k3.1-pro:cloud` 20 of 20
+> once read (the one "miss" was Rust 1.101.0, out that day), `deepseek-v4.1-flash` 18 of 20;
+> z.ai GLM + its web_search had 5 to 6 of 20 on 12-20. `--search` also works on any Ollama
+> Cloud tag named by hand; a local model is refused. Metered: with no key, or the allowance at
+> its $5.00 reserve or unreadable, the call falls back to z.ai GLM and says so. One search, one
+> answer, no tool loop: a question needing several searches is still Claude's, and a version
+> or date you will act on is still worth one look at the source. Where older text below says
+> research goes to z.ai or Gemini, this banner wins. Probes: `scripts/test_research_route.py`.
 >
 > ✅ **EVERY z.ai ROUTE IS `glm-5.4` (2026-12-20, Josh: "it should only use GLM 5.4", every
 > route).** `ZAI_MODEL` in gemini.py: translate, copy-draft, subagent-fanout, research (+ the
@@ -232,7 +239,7 @@ over. Design + verification: [references/model-tailoring-2026-07-26.md](referenc
 | backend | runs on | cost | files/web | use when |
 |---|---|---|---|---|
 | `gemini` | Google cloud (`GEMINI_API_KEY`) | free tier, rate-limited | **yes** | ⚠ **specialist since 2026-09-05, no longer the bulk default** — reach for it for `--file`/`--search`, the only things ONLY it can do. Its quota is the **API's**, separate from the consumer Gemini Pro plan; Pro buys this backend nothing |
-| `gemini-cli` | your OAuth login | ⚠ **CAPPED, not flat: $20 a month, kept "mostly for experiments" (Josh 12-23). HELD until 2027-01-01** | no | Experiments, or a small job when the free API is slow (measured 2026-07-12: 3.8s vs 50s+ congested API). Never bulk: on 12-23 about 1,190 judge calls used the month up (429), then the CLI hung. Text-only: pipe file contents via stdin. Until 2026-12-24 this row called it "already bought" |
+| `gemini-cli` | your OAuth login | ⚠ **CAPPED, not flat: $20 a month, kept "mostly for experiments" (Josh 12-23). OUT of the running since 2026-12-24** | no | Experiments, or a small job when the free API is slow (measured 2026-07-12: 3.8s vs 50s+ congested API). Never bulk: on 12-23 about 1,190 judge calls used the month up (429), then the CLI hung. Text-only: pipe file contents via stdin. Until 2026-12-24 this row called it "already bought" |
 | `fm` | this Mac (~3B) | free | no | private + simple bulk (`FM_HELPER` path) |
 | `ollama` | this Mac **unless the tag is a cloud tag** (`:cloud` OR `:<size>-cloud`, e.g. `gpt-oss:20b-cloud`) | free, unlimited — **except cloud tags** | images yes | private/offline/high-volume; the FLEET below. ⚠ **`--model <name>:cloud` is NOT local**: a signed-in daemon proxies it through `localhost:11434` to Ollama's servers, so it leaves the machine and spends the metered allowance. It looks identical to a local call at the call site — see Ollama Cloud below |
 | `openai` | any OpenAI-compatible URL | free tiers exist | no | burst beyond Gemini; shorthands `groq`\|`openrouter`\|`openai`\|`ollama`; auth `OPENAI_API_KEY` (Groq: `GROQ_API_KEY`). Groq `openai/gpt-oss-120b` = verified free frontier-adjacent. **Free clouds may train on your data** — which matters for SoundCheck material (Listen, Inc.'s IP, code-guarded) and credentials; Josh's own work is fine here |
@@ -256,7 +263,7 @@ python3 "$SKILL/scripts/cascade.py" --report     # escalation rate per tag, from
 | T0 | `llama3.2:3b` local | on NO default ladder (0.00 on gym struct_classify); reach it with `--ladder T0,T1,T2` |
 | T1 | `qwen4-smith:35b-a3b` local (since 12-13; was `gpt-oss:20b`) | free/private; thinking model, so `min_max_tokens` 32000; a cold call loads ~35 GB first |
 | T2 | z.ai `glm-5.3` | the "large" tier, already paid; the first rung for every default ladder except `classify` |
-| T3 | `gemini-cli` pro | capped login ($20 a month), text only; SKIPPED while the Gemini hold is on (until 2027-01-01, top banner) |
+| T3 | `gemini-cli` pro | capped login ($20 a month), text only; SKIPPED: Gemini is out of the running (top banner) |
 
 Default ladders (`LADDER_BY_TAG` in `cascade.py`) only add rungs ABOVE the route the tag already
 earned, so `--cascade` never starts lower than the plain call would. Unknown tags: T2, T3.
@@ -454,8 +461,8 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   Cloud `deepseek-v4.1-flash:1214-cloud` first** (Josh 12-20 "let's use everything we can":
   22/38 on 12-18, median 26 s) while the monthly allowance has more than $5.00 left (read from
   ollama.com/api/balance, cached 10 min) and the input is at most 360,000 characters (the
-  131072 num_ctx cap in call_ollama). **Then the Gemini CLI, but NOT while the Gemini hold is
-  on (until 2027-01-01, top banner): the spill then goes straight to z.ai** (`--backend
+  131072 num_ctx cap in call_ollama). **Then the Gemini CLI, but NOT while Gemini is out of the
+  running (since 2026-12-24, top banner): the spill then goes straight to z.ai** (`--backend
   gemini-cli`; Josh 12-20 "add gemini-cli before GLM too": 22/38 at 41 s; it turned out to be
   capped at $20 a month, not flat) for inputs up to
   600,000 bytes (its prompt rides argv; macOS ARG_MAX is 1 MiB). If the CLI fails (quota,
@@ -598,7 +605,7 @@ the subagent ran, so it could change nothing; and the gap report counted all 204
 **`--backend gemini-cli` is a separate lane, and it is CAPPED, not flat (corrected
 2026-12-24)** — it runs on Josh's OAuth login under a $20 a month cap he keeps "mostly for
 experiments" (12-23, when about 1,190 judge calls used the month up and the CLI then hung).
-Held until 2027-01-01 (top banner). After that: experiments, or a small job when the free API
+Out of the running since 2026-12-24 (top banner). By hand only: experiments, or a small job when the free API
 is slow or 429ing; never a bulk fan-out. Text-only: pipe file contents via stdin.
 
 ## Ollama Cloud — metered lane, gym/eval only — 2026-09-05

@@ -412,20 +412,17 @@ CLOUD_SPILL_FOR_TAG = {
 GEMINI_CLI_SPILL_FOR_TAG = {
     "long-digest": {"max_bytes": 600_000},
 }
-#: THE GEMINI HOLD (2026-12-24). Josh 12-23: "Gemini is tapped out for the month, we should use
-#: cloud models on Ollama"; the lanes sit under a $20 a month cap he keeps "mostly for
-#: experiments", so "Pro plan, flat-paid" above was wrong about the CLI. That day the CLI answered
-#: HTTP 429 ("exceeded its monthly s...") after about 1,190 judge calls and then HUNG, a one-line
-#: test included; a hung CLI costs call_gemini_cli's whole 600 s before a spill reaches z.ai.
-#: Until this date no route picks a Gemini lane BY ITSELF: a long-digest spill skips the CLI and
-#: --cascade skips T3. A call that names Gemini, or lands on it because no table routes its tag
-#: (or it is a vision-prescreen with a PDF), still runs, behind a warning printed where the
-#: request is made. The date is Claude's reading of "for the
-#: month" (calendar December; the cap may reset on a billing date instead), so try one small
-#: call before trusting the lane again. SMITH_GEMINI_HOLD_UNTIL=YYYY-MM-DD moves the date and
-#: =off lifts the hold; empty means the date here, and a value that is not a date KEEPS the hold.
-GEMINI_HOLD_UNTIL = "2027-01-01"
-GEMINI_HOLD_WHY = "monthly cap hit 2026-12-23, then the CLI hung"
+#: GEMINI IS OUT OF THE RUNNING (Josh 2026-12-24: "get Gemini out of the running"; 12-23:
+#: "Gemini is tapped out for the month", a $20 a month cap he keeps "mostly for experiments").
+#: On 12-23 the CLI answered HTTP 429 after about 1,190 judge calls and then HUNG, and a hung
+#: CLI costs call_gemini_cli's whole 600 s. No route picks a Gemini lane BY ITSELF any more: a
+#: long-digest spill skips the CLI, --cascade skips T3, research never names it. A call that
+#: names Gemini, or lands on it because no table routes its tag, still runs, behind a warning
+#: printed where the request is made. From 12-24 to this change the hold ended on 2027-01-01.
+#: SMITH_GEMINI_HOLD_UNTIL=off brings the lanes back for one call or one shell, and
+#: =YYYY-MM-DD holds them until a date; empty means "always", and anything else keeps the hold.
+GEMINI_HOLD_UNTIL = "always"
+GEMINI_HOLD_WHY = "out of the running since 2026-12-24: a capped experiments budget"
 
 
 def gemini_hold(today=None):
@@ -435,6 +432,8 @@ def gemini_hold(today=None):
     until = (os.environ.get("SMITH_GEMINI_HOLD_UNTIL") or "").strip() or GEMINI_HOLD_UNTIL
     if until.lower() in ("off", "0", "no", "none"):
         return None
+    if until.lower() == "always":
+        return "you lift it (SMITH_GEMINI_HOLD_UNTIL=off)"
     try:
         last = datetime.date.fromisoformat(until)
     except ValueError:
@@ -498,6 +497,48 @@ def ollama_cloud_left():
     except OSError:
         pass
     return left
+
+
+#: Web research on Ollama Cloud (Josh 2026-12-24: "Use Ollama Cloud for web"). ollama.com has
+#: its own search: POST /api/web_search {query, max_results<=10} -> results[{title,url,content}],
+#: Bearer OLLAMA_API_KEY (docs.ollama.com/capabilities/web-search; probed 12-24: 0.6 s, each
+#: result carries the page's text, up to 45k characters). The pages go in front of the question
+#: and a cloud model answers from them. No tool loop: one search, one answer.
+OLLAMA_SEARCH_URL = "https://ollama.com/api/web_search"
+RESEARCH_CLOUD_MODEL = "gpt-oss:120b-cloud"
+OLLAMA_SEARCH_RESULTS = 8
+OLLAMA_SEARCH_PAGE_CHARS = 6000      # of each page; 8 pages stay well inside any cloud window
+
+
+def ollama_web_context(question):
+    """(text to put before the question, [urls]). Exits 1 when the search cannot be made:
+    an ungrounded answer passed off as research is worse than none."""
+    key = os.environ.get("OLLAMA_API_KEY")
+    if not key:
+        log("ERROR: --search on Ollama Cloud needs OLLAMA_API_KEY (ollama.com/api/web_search).")
+        sys.exit(1)
+    query = " ".join(question.split())[:400]
+    req = urllib.request.Request(OLLAMA_SEARCH_URL, json.dumps(
+        {"query": query, "max_results": OLLAMA_SEARCH_RESULTS}).encode(),
+        {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            results = (json.load(r) or {}).get("results") or []
+    except Exception as exc:        # noqa: BLE001
+        log(f"ERROR: Ollama web search failed: {exc}")
+        sys.exit(1)
+    if not results:
+        log("ERROR: Ollama web search returned no results; not answering from memory.")
+        sys.exit(1)
+    today = time.strftime("%Y-%m-%d")
+    parts = [f"Today is {today}. Web search results for the question below, fetched just now. "
+             f"Answer ONLY from these pages, not from memory: where a page and your memory "
+             f"disagree, the page is right. Cite the URL of each page you rely on. If the pages "
+             f"do not answer the question, say so.\n"]
+    for n, x in enumerate(results, 1):
+        parts.append(f"[{n}] {x.get('title') or ''}\nURL: {x.get('url') or ''}\n"
+                     f"{(x.get('content') or '')[:OLLAMA_SEARCH_PAGE_CHARS]}\n")
+    return "\n".join(parts) + "\nQUESTION:\n", [x.get("url") for x in results if x.get("url")]
 
 
 def _spill(args, why, n_chars):
@@ -2791,20 +2832,35 @@ def main():
     # when a research answer is correctness-critical and hard to re-verify.
     # Grounding is forced on: ungrounded GLM research is strictly worse (pure
     # pre-training), and web_search is $0 marginal on the flat-rate Coding Plan.
+    # 2026-12-24 (Josh: "Use Ollama Cloud for web"): research goes to an Ollama Cloud model
+    # with ollama.com's own web search in front of it. Same ten release questions, twice a
+    # lane (evals/research_ollama_cloud_2026-12-24.*): gpt-oss:120b-cloud and kimi-k3.1-pro
+    # 20 of 20 once the one "miss" was read (Rust 1.101.0 came out that day; the 12-20 truth
+    # was stale), deepseek-v4.1-flash 18 of 20 with 5 to review; z.ai GLM + its web_search
+    # had 5 to 6 of 20 on 12-20. gpt-oss answers in 2 to 4 s. It is metered, so it needs the
+    # key and more than the reserve left; without either the call takes the z.ai lane below.
     if args.tag == "research" and args.backend is None and args.model is None \
             and not args.cascade:
-        args.backend = "openai"
-        args.base_url = "zai-coding"
-        args.model = ZAI_MODEL                # glm-5.3 until 2026-12-20 (5g/16b)
-        if not args.search:
-            args.search = True
-            log("[route] --tag research implies --search on the z.ai lane")
-        log("[route] --tag research defaults to z.ai GLM + web_search "
-            "(cost directive 2026-08-31: flat-rate plan, $0 marginal; "
-            "pass --model pro for the Gemini lane)")
-        log("  *** z.ai research measured 6/10 vs gemini-pro 10/10 (2026-08-31 eval).")
-        log("  *** Failure mode: STALE pre-training facts cited to real sources.")
-        log("  *** RE-VERIFY every version number and date against a primary source.")
+        left = ollama_cloud_left() if os.environ.get("OLLAMA_API_KEY") else None
+        if left is not None and left > OLLAMA_RESERVE_USD:
+            args.backend, args.model, args.search = "ollama", RESEARCH_CLOUD_MODEL, True
+            args.think = args.think or "low"
+            log(f"[route] --tag research defaults to Ollama Cloud {RESEARCH_CLOUD_MODEL} + "
+                f"ollama.com web search (${left:.2f} of the allowance left; 20 of 20 on the "
+                f"12-24 release questions). Still re-check a version or date you will act on.")
+        else:
+            args.backend = "openai"
+            args.base_url = "zai-coding"
+            args.model = ZAI_MODEL                # glm-5.3 until 2026-12-20 (5g/16b)
+            if not args.search:
+                args.search = True
+            log("[route] --tag research falls back to z.ai GLM + web_search ("
+                + ("no OLLAMA_API_KEY" if not os.environ.get("OLLAMA_API_KEY") else
+                   "the Ollama Cloud allowance could not be read" if left is None else
+                   f"the Ollama Cloud allowance is down to ${left:.2f}, the reserve") + ")")
+            log("  *** z.ai research measured 5 to 6 of 20 on 2026-12-20.")
+            log("  *** Failure mode: STALE pre-training facts cited to real sources.")
+            log("  *** RE-VERIFY every version number and date against a primary source.")
 
     # Resolve the cost-driven defaults BEFORE anything else reads args.backend. Only
     # fires when the caller left both --backend and --model unset — an explicit choice
@@ -2933,10 +2989,18 @@ def main():
                     sys.exit(2)
             images, img_tokens, tile_note = local_images(args.file, tile=not args.no_tile)
             prompt = tile_note + prompt
-        if args.search and args.backend != "openai":
-            log("ERROR: --search (web grounding) is on the gemini (API) backend, or "
-                "the openai backend pointed at z.ai (--base-url zai-coding).")
+        cloud_search = bool(args.search) and args.backend == "ollama" and _is_ollama_cloud_tag(args.model)
+        if args.search and args.backend != "openai" and not cloud_search:
+            log("ERROR: --search (web grounding) is on an Ollama Cloud tag (--backend ollama "
+                "--model <name>:cloud), the openai backend pointed at z.ai (--base-url "
+                "zai-coding), or the gemini (API) backend. A local model has no web search.")
             sys.exit(2)
+        if cloud_search:
+            context, urls = ollama_web_context(prompt)
+            prompt = context + prompt
+            log(f"[search] Ollama web search: {len(urls)} pages put before the question")
+            for u in urls:
+                log(f"  source: {u}")
         if args.backend == "fm":
             model_eff = "fm"
         elif args.backend == "ollama":
