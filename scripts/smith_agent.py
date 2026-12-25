@@ -27,7 +27,9 @@ Explore mode (read-only, the fleet's stand-in for a Claude Explore subagent):
 The model gets list_files / read_file (line-numbered) / grep / finish(report) and NO
 write or shell tool. `finished` means a non-empty report came back; its file:line
 citations are checked against the real files (`cites`). --fanout runs one explore
-agent per question in parallel subprocesses and writes one combined fanout.md.
+agent per question in parallel subprocesses and writes fanout-brief.md (each answer's
+own opening: read it first) and fanout.md (every answer whole). A question that died
+on a rate limit is asked again alone once the others are done.
 Defaults to the flat-rate z.ai GLM Coding Plan when --model/--backend are omitted.
 """
 import argparse
@@ -36,6 +38,7 @@ import datetime
 import fnmatch
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -87,7 +90,22 @@ SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache", ".build", "
 # z.ai's flat-rate GLM Coding Plan, the same route gemini.py calls `--base-url zai-coding`.
 # Its completions path has no /v1 segment, and it rate-limits CONCURRENCY (~6 in flight).
 ZAI_CODING_URL = "https://api.z.ai/api/coding/paas/v4"
-ZAI_MAX_JOBS = 5       # headroom under the ~6 ceiling for another session's z.ai call
+#: z.ai refuses a request (HTTP 429, code 1302) past about 6 in flight, and the 6 are the
+#: ACCOUNT's: another session's pipeline counts, and refills its slots the moment one frees.
+#: Measured 2026-12-24 with such a pipeline running: 3 and 4 requests at once, none refused;
+#: 5 -> 1 refused, 6 -> 1, 7 -> 2, 8 -> 2. So a fan-out takes 4 and leaves two (it was 5 until
+#: then; on 12-22 a fan-out of 5 lost one question of six to the cap).
+ZAI_MAX_JOBS = 4
+#: Seconds before each retry of a 429/502/503, before jitter: about 165 s in all. The old
+#: 4+8+16+32 s gave up after a minute, while the siblings holding the slots ran 77-194 s.
+#: Each wait is multiplied by a random 0.5-1.5, so agents refused together do not come back
+#: together. SMITH_RETRY_SCALE shrinks the waits (the tests).
+RETRY_WAITS = (3, 6, 12, 24, 30, 30, 30, 30)
+RETRY_SCALE = float(os.environ.get("SMITH_RETRY_SCALE") or 1)
+#: A child that ended on one of these never got to answer: the fan-out asks it again, alone.
+TRANSIENT_STOPS = ("error:http-429", "error:http-502", "error:http-503")
+BRIEF_LEAD_MAX = 700   # characters of each answer's opening kept in fanout-brief.md
+BRIEF_LEAD_MIN = 200   # an opening shorter than this is a label; the next block joins it
 
 
 def glob_to_re(glob: str):
@@ -768,7 +786,7 @@ def chat_openai(model, messages, base_url, tools=True, api_key=None,
     if tools:
         payload["tools"] = TOOLS
     data = json.dumps(payload).encode()
-    for attempt in range(5):
+    for attempt in range(len(RETRY_WAITS) + 1):
         req = urllib.request.Request(base_url.rstrip("/") + completions_path, data,
                                      {"Content-Type": "application/json",
                                       "Authorization": f"Bearer {api_key or 'local'}"})
@@ -777,8 +795,8 @@ def chat_openai(model, messages, base_url, tools=True, api_key=None,
                 resp = json.load(r)
             break
         except urllib.error.HTTPError as exc:
-            # z.ai answers a 7th concurrent request with an instant 429 (code 1302), which a
-            # parallel fan-out WILL hit. Same request again after a backoff; never a reroute.
+            # z.ai answers a request past its cap with an instant 429 (code 1302), which a
+            # parallel fan-out WILL hit. Same request again after a wait; never a reroute.
             # Unless the plan's window is used up (hours, not seconds): then stop now.
             if exc.code == 429 and attempt == 0 and ("z.ai" in base_url or "bigmodel.cn" in base_url):
                 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -787,8 +805,8 @@ def chat_openai(model, messages, base_url, tools=True, api_key=None,
                 if out:
                     print(f"ERROR: {out}", file=sys.stderr)
                     raise
-            if exc.code in (429, 502, 503) and attempt < 4:
-                time.sleep(4 * (2 ** attempt))  # 4, 8, 16, 32s
+            if exc.code in (429, 502, 503) and attempt < len(RETRY_WAITS):
+                time.sleep(RETRY_WAITS[attempt] * random.uniform(0.5, 1.5) * RETRY_SCALE)
                 continue
             raise
     msg = resp["choices"][0]["message"]
@@ -1055,6 +1073,55 @@ def _slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40].strip("-") or "question"
 
 
+def report_lead(report, limit=BRIEF_LEAD_MAX, floor=BRIEF_LEAD_MIN):
+    """The opening of an explore report, in the agent's own words: whole blocks from the first
+    line that is not a title until there are `floor` characters. A first block that is only a
+    label ("**Direct answer**"), ends in a colon, or is a heading takes the next block with it
+    (all three came back on the first live run). Past `limit` it is cut at the end of a line,
+    else of a word. SYSTEM_EXPLORE asks for the direct answer first, so this is that answer;
+    no second model summarises anything."""
+    lines = (report or "").strip().splitlines()
+    while lines and (not lines[0].strip() or lines[0].lstrip().startswith("#")):
+        lines.pop(0)
+    taken = []
+    for block in re.split(r"\n[ \t]*\n", "\n".join(lines)):
+        block = block.strip()
+        if not block:
+            continue
+        taken.append(block)
+        size = sum(len(b) for b in taken) + 2 * (len(taken) - 1)
+        if size >= floor and not block.endswith(":") and not block.startswith("#"):
+            break
+    while taken and taken[-1].startswith("#"):
+        taken.pop()                       # never end on a heading with nothing under it
+    lead = "\n\n".join(taken)
+    if len(lead) > limit:
+        cut = lead[:limit]
+        nl, sp = cut.rfind("\n"), cut.rfind(" ")
+        pos = nl if nl >= limit // 2 else sp if sp >= limit // 2 else limit
+        lead = cut[:pos].rstrip() + " …"
+    return lead
+
+
+def shared_opening(questions, floor=40):
+    """The text every question of a fan-out starts with (the pasted project preamble), ending
+    on a word boundary. "" for one question, or when under `floor` characters are shared."""
+    if len(questions) < 2:
+        return ""
+    pre = os.path.commonprefix(list(questions))
+    pre = pre[:max(pre.rfind(" "), pre.rfind("\n")) + 1]
+    return pre if len(pre) >= floor else ""
+
+
+def _status_line(res):
+    cites = res.get("cites") or {}
+    return (f"_{'ok' if res['ok'] else 'FAILED'} · {res.get('turns', '?')} turns · "
+            f"{res.get('seconds')}s · stop={res.get('stop')} · citations "
+            f"{cites.get('valid', 0)} valid / {cites.get('invalid', 0)} invalid"
+            f"{' · ts ' + res['ts'] if res.get('ts') else ''}"
+            f"{' · second try (the first ended ' + res['first_stop'][:60] + ')' if res.get('first_stop') else ''}_")
+
+
 def _is_metered(args):
     """A route that bills per call. Fan-out multiplies it, so it needs --allow-metered.
     Free: local ollama, and the flat-rate z.ai Coding Plan. Metered: the Gemini API,
@@ -1150,33 +1217,78 @@ def run_fanout(args, ap):
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         results = list(pool.map(child, range(len(questions))))
 
-    combined = os.path.join(out, "fanout.md")
+    # A child that died on a rate limit or a gateway error never got to answer. z.ai's cap is
+    # the account's, so a child's own waits can be starved for as long as its siblings (or
+    # another session's pipeline) hold the slots. The siblings are done now: ask again, one at
+    # a time. The lost first try keeps its ledger row; its stop is kept as first_stop.
+    retried = []
+    for i, res in enumerate(results):
+        first = str(res.get("stop") or "")
+        if res["ok"] or not first.startswith(TRANSIENT_STOPS):
+            continue
+        print(f"[fanout] retry {names[i]} alone (the first try ended {first[:60]})",
+              file=sys.stderr, flush=True)
+        results[i] = child(i)
+        results[i]["first_stop"] = first
+        retried.append({"q": names[i], "first_stop": first[:80], "ok": results[i]["ok"]})
+
+    combined, brief = os.path.join(out, "fanout.md"), os.path.join(out, "fanout-brief.md")
+    whole = [f"# Fan-out: {len(questions)} questions on {root}\n\n"
+             f"model {args.model} ({args.backend}), {jobs} parallel, "
+             f"{round(time.time() - t0)}s. Each answer is a fleet DRAFT: check the "
+             f"load-bearing citations before acting on it. The opening of each answer, alone: "
+             f"{os.path.basename(brief)}.\n\n"]
+    # The brief: each answer's OWN opening (the agent leads with its direct answer), the
+    # question without the preamble all of them share, and where the whole answer is. Answers
+    # run 9k-27k characters because the questions ask for inventories (12-22/23: no code
+    # dumps, 11-94 checked citations each), so nothing is cut and no model summarises again.
+    pre = shared_opening(questions)
+    short, reports = [], []
+    for name, q, res in zip(names, questions, results):
+        cites = res.get("cites") or {}
+        rpath = os.path.join(out, name + ".md")
+        body = ""
+        if res["ok"]:
+            with open(rpath) as r:
+                body = r.read().strip()
+        reports.append({"q": name, "ok": res["ok"], "chars": len(body),
+                        "path": rpath if res["ok"] else None})
+        bad = ("⚠ citations that point at no such file/line: "
+               + ", ".join(f"`{c}`" for c in cites["invalid_examples"]) + "\n\n"
+               if cites.get("invalid_examples") else "")
+        whole.append(f"## {name}\n\n**Q:** {q}\n\n{_status_line(res)}\n\n{bad}"
+                     + (body + "\n\n" if res["ok"] else "(no report)\n\n"))
+        own = q[len(pre):].strip() or q.strip()
+        short.append(f"## {name}\n\n**Q:** {own[:300]}{' …' if len(own) > 300 else ''}\n\n"
+                     f"{_status_line(res)}\n\n{bad}"
+                     + (f"{report_lead(body)}\n\nFull answer ({len(body):,} characters): "
+                        f"{rpath}\n\n" if res["ok"] else "(no report)\n\n"))
+    text = "".join(whole)
     with open(combined, "w") as f:
-        f.write(f"# Fan-out: {len(questions)} questions on {root}\n\n"
-                f"model {args.model} ({args.backend}), {jobs} parallel, "
-                f"{round(time.time() - t0)}s. Each answer is a fleet DRAFT: check the "
-                f"load-bearing citations before acting on it.\n\n")
-        for name, q, res in zip(names, questions, results):
-            cites = res.get("cites") or {}
-            f.write(f"## {name}\n\n**Q:** {q}\n\n")
-            f.write(f"_{'ok' if res['ok'] else 'FAILED'} · {res.get('turns', '?')} turns · "
-                    f"{res.get('seconds')}s · stop={res.get('stop')} · citations "
-                    f"{cites.get('valid', 0)} valid / {cites.get('invalid', 0)} invalid"
-                    f"{' · ts ' + res['ts'] if res.get('ts') else ''}_\n\n")
-            if cites.get("invalid_examples"):
-                f.write("⚠ citations that point at no such file/line: "
-                        + ", ".join(f"`{c}`" for c in cites["invalid_examples"]) + "\n\n")
-            rpath = os.path.join(out, name + ".md")
-            if res["ok"]:
-                with open(rpath) as r:
-                    f.write(r.read().rstrip() + "\n\n")
-            else:
-                f.write("(no report)\n\n")
+        f.write(text)
+    shown = pre.strip()
+    btext = (f"# Fan-out brief: {len(questions)} questions on {root}\n\n"
+             f"Each entry is the OPENING of that agent's answer, in its own words; nothing is "
+             f"summarised a second time. Read this first, then open only the full answers you "
+             f"need. Every answer in one file: {combined} ({len(text):,} characters). Each is "
+             f"a fleet DRAFT: check the load-bearing citations before acting on it.\n\n"
+             + (f"Every question opens with: {shown[:400]}{' …' if len(shown) > 400 else ''}\n\n"
+                if shown else "")
+             + "".join(short))
+    with open(brief, "w") as f:
+        f.write(btext)
+    print(f"[fanout] read first: {brief} ({len(btext):,} characters, each answer's opening); "
+          f"every answer whole: {combined} ({len(text):,} characters)",
+          file=sys.stderr, flush=True)
     failed = [{"q": n, "stop": r.get("stop")} for n, r in zip(names, results) if not r["ok"]]
-    print(json.dumps({"fanout": len(questions), "ok": len(questions) - len(failed),
-                      "failed": failed, "jobs": jobs, "model": args.model,
-                      "seconds": round(time.time() - t0, 1), "out_dir": out,
-                      "combined": combined}))
+    summary = {"fanout": len(questions), "ok": len(questions) - len(failed),
+               "failed": failed, "jobs": jobs, "model": args.model,
+               "seconds": round(time.time() - t0, 1), "out_dir": out,
+               "combined": combined, "combined_chars": len(text),
+               "brief": brief, "brief_chars": len(btext), "reports": reports}
+    if retried:
+        summary["retried"] = retried
+    print(json.dumps(summary))
     return 1 if failed else 0
 
 

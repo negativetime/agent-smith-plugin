@@ -121,10 +121,119 @@ check(not metered("openai", "glm-5.3", sm.ZAI_CODING_URL), "U10 z.ai Coding Plan
 check(metered("gemini", "pro") and metered("openai", "x", "https://api.example.com/v1"),
       "U10 Gemini API and unknown hosts are metered")
 
+# U11 the brief's two helpers (2026-12-24). A fan-out's answers are long because the questions
+# ask for inventories (measured 12-22/23: 9k-27k characters each, no code dumps, 11-94 checked
+# citations), so nothing is cut or summarised again: the brief holds each answer's own opening.
+lead = getattr(sm, "report_lead", lambda *a, **k: None)
+opening = getattr(sm, "shared_opening", lambda *a, **k: None)
+HEAD = ("**Headline:** the rack switches and the Add buttons are plain TextButtons, not "
+        "PushSwitches. None of the rack or fx glyph keys is used by the FX page; its drawings "
+        "come from drawEffectPicture. No Sound page knob writes busShare or mainShare.")
+PARA = ("A child that ended on HTTP 429 is asked again alone once its siblings are done, and "
+        "the summary lists it under retried. RETRY_WAITS is (3, 6, 12, 24, 30, 30, 30, 30) "
+        "and ZAI_MAX_JOBS is 4, both set near the top of scripts/smith_agent.py.")
+check(lead(f"# FX tab frame\n\n{HEAD}\n\n## 1. Members\n\n| a | b |\n") == HEAD,
+      "U11 the lead is the answer's first block after the title, and stops there")
+check(lead(f"## Answer\n\n{PARA}\n\nMore.") == PARA,
+      "U11 a section heading before the first block is skipped too")
+# Both shapes below came back from glm-5.4 on the first live run (12-24): a bare label as the
+# whole first block, and a line ending in a colon with the content under it.
+check(lead(f"**Direct answer**\n\n{PARA}\n\n## Evidence\n\n- x\n") == f"**Direct answer**\n\n{PARA}",
+      "U11 a first block that is only a label takes the next block with it")
+got = lead("**What it returns** — a string, or `None`:\n\n- a string naming the date\n"
+           "- `None` when the lanes may be used\n\n## Callers\n\n" + PARA) or ""
+check("- `None` when the lanes may be used" in got and not got.rstrip().endswith(":"),
+      f"U11 a block that ends in a colon takes what it introduces ({got[-60:]!r})")
+check(lead("y" * 195 + "\n\n## 1. Evidence") == "y" * 195
+      and lead(f"short label\n\n## 1. Evidence\n\n{PARA}\n\nMore.") == f"short label\n\n## 1. Evidence\n\n{PARA}",
+      "U11 the lead never ends on a heading with nothing under it")
+check(lead("plain one line") == "plain one line" and lead("# T\n\nshort.\n\nalso short.") ==
+      "short.\n\nalso short." and lead("  \n\n") == "",
+      "U11 a short report is its own lead; an empty one has none")
+long_lead = lead("word " * 400, limit=100) or ""
+check(len(long_lead) <= 102 and long_lead.endswith(" …") and not long_lead[:-2].endswith("wor"),
+      f"U11 a long opening is cut at a word boundary and marked ({len(long_lead)})")
+listy = lead("Members:\n\n" + "".join(f"- item number {i} of the list\n" for i in range(80)), limit=300) or ""
+check(listy.endswith(" …") and listy[:-2].rstrip().endswith("of the list") and len(listy) <= 302,
+      f"U11 a long list is cut at the end of a line ({listy[-40:]!r})")
+pre = "JUCE plugin, C++. Main files source/PluginEditor.h and source/PluginEditor.cpp. "
+check(opening([pre + "Where is the rack row?", pre + "What draws the feed line?"]) == pre,
+      "U11 the text every question opens with is found, whole words only")
+check(opening([pre + "Where?"]) == "" and opening(["Where is alpha?", "Where is beta?"]) == "",
+      "U11 one question, or a short shared start, shares nothing worth cutting")
+check(opening([pre + "same", pre + "same"]) == pre,
+      "U11 identical questions still keep their last word as their own text")
+
+# U12/U13 z.ai's cap of about 6 requests in flight is the ACCOUNT's, so another session's
+# pipeline counts (measured 12-24: 5 at once -> 1 refused, 8 -> 2). The old waits of
+# 4+8+16+32 s gave up while five siblings still ran (12-22: one question of six lost).
+import io
+import urllib.error
+
+waits = getattr(sm, "RETRY_WAITS", None)
+check(sm.ZAI_MAX_JOBS == 4, f"U12 a z.ai fan-out leaves two of the ~6 slots free ({sm.ZAI_MAX_JOBS})")
+check(bool(waits) and sum(waits) >= 120 and max(waits) <= 30,
+      f"U12 a refused request keeps trying for two minutes or more, no wait over 30 s ({waits})")
+
+
+class _Ok:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return json.dumps({"choices": [{"message": {"content": "hi"}}]}).encode()
+
+
+def backoff_probe(n_429):
+    """chat_openai against a host that answers 429 n times, then 200. No real sleep."""
+    calls, sleeps = [], []
+
+    def fake_open(req, timeout=None):
+        calls.append(1)
+        if len(calls) <= n_429:
+            raise urllib.error.HTTPError(req.full_url, 429, "busy", {},
+                                         io.BytesIO(b'{"error":{"code":"1302"}}'))
+        return _Ok()
+
+    real_open, real_sleep = sm.urllib.request.urlopen, sm.time.sleep
+    sm.urllib.request.urlopen, sm.time.sleep = fake_open, sleeps.append
+    sm.RETRY_SCALE = 1.0
+    try:
+        try:
+            sm.chat_openai("fake", [{"role": "user", "content": "x"}], "http://localhost:9",
+                           tools=False)
+            ok = True
+        except urllib.error.HTTPError:
+            ok = False
+    finally:
+        sm.urllib.request.urlopen, sm.time.sleep = real_open, real_sleep
+    return ok, len(calls), sleeps
+
+
+ok8, n8, sleeps8 = backoff_probe(8)
+check(ok8 and n8 == 9, f"U13 eight refusals in a row are outlasted (ok {ok8}, {n8} requests)")
+check(bool(waits) and len(sleeps8) == 8 and all(0.5 * w <= s <= 1.5 * w for w, s in zip(waits, sleeps8)),
+      f"U13 each wait is its step, within the jitter band ({[round(s, 1) for s in sleeps8]})")
+check(bool(waits) and len({round(s / w, 4) for w, s in zip(waits, sleeps8)}) > 1,
+      "U13 the waits are jittered, so siblings do not wake together")
+okx, nx, _ = backoff_probe(99)
+check(not okx and bool(waits) and nx == len(waits) + 1,
+      f"U13 a host that never clears still ends in an error ({nx} requests)")
+
 # ---------------------------------------------------------------- fake server
 
-state = {"inflight": 0, "max_inflight": 0, "tools_seen": set(), "busy_429": 0}
+state = {"inflight": 0, "max_inflight": 0, "tools_seen": set(), "busy_429": 0, "starved_429": 0}
 lock = threading.Lock()
+# "starved": refused once more than one agent will try, so its first run dies on the 429 and
+# only the fan-out's retry pass can answer it. Its report is long, with a lead worth keeping.
+STARVE_N = len(getattr(sm, "RETRY_WAITS", (4, 8, 16, 32))) + 1
+LONG_REPORT = ("# Beta: factual inventory\n\n**Headline:** beta is defined once and never called.\n\n"
+               "## 1. Evidence\n\n"
+               + "".join(f"- pkg/mod.py:5 `def beta():` (detail {i})\n" for i in range(60))
+               + "\nLAST LINE OF THE FULL ANSWER\n")
 
 
 def call(name, args):
@@ -160,6 +269,8 @@ def script(messages):
         return {"content": "", "tool_calls": [call("grep", {"pattern": "beta"})]}
     if "busy" in q:
         return {"content": "", "tool_calls": [call("finish", {"report": "README.md:1"})]}
+    if "starved" in q:
+        return {"content": "", "tool_calls": [call("finish", {"report": LONG_REPORT})]}
     return {"content": "", "tool_calls": [call("finish", {"report": "?"})]}
 
 
@@ -175,6 +286,12 @@ class Fake(http.server.BaseHTTPRequestHandler):
                 state["tools_seen"].add(t["function"]["name"])
             if "busy" in q and state["busy_429"] == 0:
                 state["busy_429"] += 1
+                self.send_response(429)
+                self.end_headers()
+                self.wfile.write(b'{"error":{"code":"1302","message":"Rate limit"}}')
+                return
+            if "starved" in q and state["starved_429"] < STARVE_N:
+                state["starved_429"] += 1
                 self.send_response(429)
                 self.end_headers()
                 self.wfile.write(b'{"error":{"code":"1302","message":"Rate limit"}}')
@@ -248,6 +365,62 @@ check(len(set(keys)) == len(keys), "E10 every agent's ledger key (ts, script, mo
 good = [r for r in rows if r.get("finished")]
 check(good and all(r.get("output_file") and os.path.isfile(r["output_file"]) for r in good),
       "E7 every finished row points at a report that exists (verdictable)")
+
+# ---- a second fan-out: the retry pass and the brief (2026-12-24) ----------------------
+# Both questions open with the same pasted preamble, as real ones do; the second is refused
+# (429) for longer than one agent keeps trying.
+PRE = "Demo repo, Python sources under pkg, read every file before answering. "
+qfile2 = os.path.join(work, "q2.txt")
+with open(qfile2, "w") as f:
+    f.write(PRE + "Where is alpha defined?\n---\n" + PRE + "Is beta starved of callers?\n")
+n2 = [f"q{i:02d}-{sm._slug(q)}" for i, q in enumerate(sm.parse_questions(open(qfile2).read()), 1)]
+out2, ledger2 = os.path.join(work, "out2"), os.path.join(work, "usage2.jsonl")
+p = subprocess.run([sys.executable, "-B", SMITH, "--explore", root, "--fanout", qfile2,
+                    "--backend", "openai", "--base-url", URL, "--model", "fake",
+                    "--max-turns", "4", "-j", "2", "--out-dir", out2],
+                   capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300,
+                   env=dict(os.environ, SMITH_LEDGER=ledger2, SMITH_RETRY_SCALE="0.001"))
+try:
+    summ2 = json.loads(p.stdout.strip().splitlines()[-1])
+except (ValueError, IndexError):
+    summ2 = {}
+    print(p.stdout, p.stderr)
+retried = summ2.get("retried") or [{}]
+check(summ2.get("ok") == 2 and p.returncode == 0 and state["starved_429"] == STARVE_N,
+      f"E11 a question starved by 429s is asked again once its siblings are done "
+      f"(ok {summ2.get('ok')}, exit {p.returncode}, refusals {state['starved_429']})")
+check(len(retried) == 1 and retried[0].get("q") == n2[1] and retried[0].get("ok") is True
+      and str(retried[0].get("first_stop")).startswith("error:http-429"),
+      f"E11 the summary says which question was retried and why ({summ2.get('retried')})")
+rows2 = [json.loads(ln) for ln in open(ledger2)] if os.path.exists(ledger2) else []
+check(len(rows2) == 3 and sorted(bool(r.get("finished")) for r in rows2) == [False, True, True],
+      f"E11 the lost first try keeps its own ledger row ({len(rows2)} rows)")
+combined2 = open(summ2.get("combined") or os.devnull).read()
+check("second try" in combined2 and "LAST LINE OF THE FULL ANSWER" in combined2,
+      "E11 fanout.md holds the retried answer whole and says it took a second try")
+brief_path = summ2.get("brief") or os.devnull
+brief = open(brief_path).read()
+check(os.path.basename(brief_path) == "fanout-brief.md"
+      and "**Headline:** beta is defined once and never called." in brief
+      and "alpha is at pkg/mod.py:2" in brief,
+      "E12 the brief holds each answer's own opening")
+check("LAST LINE OF THE FULL ANSWER" not in brief and "(detail 59)" not in brief,
+      "E12 the brief leaves the body in the full answer")
+check(os.path.join(out2, n2[1] + ".md") in brief and f"{len(LONG_REPORT.strip()):,} characters" in brief,
+      "E12 the brief names each full answer's file and size")
+check(brief.count("Demo repo, Python sources") == 1 and "Where is alpha defined?" in brief
+      and "Is beta starved of callers?" in brief,
+      "E12 the shared preamble is shown once; each question keeps its own words")
+reps = summ2.get("reports") or []
+check(len(reps) == 2 and all(r.get("ok") and os.path.isfile(r.get("path") or "") for r in reps)
+      and reps[1].get("chars") == len(LONG_REPORT.strip()),
+      f"E12 the summary lists every answer with its size ({reps})")
+check(0 < (summ2.get("brief_chars") or 0) < (summ2.get("combined_chars") or 0)
+      and summ2.get("combined_chars") == len(combined2),
+      f"E12 the summary gives both sizes, and the brief is the smaller "
+      f"({summ2.get('brief_chars')} / {summ2.get('combined_chars')})")
+check("fanout-brief.md" in p.stderr and "read first" in p.stderr,
+      "E12 the run says which file to read first")
 
 # Cost gate: a metered route never starts a fan-out without --allow-metered.
 p = subprocess.run([sys.executable, "-B", SMITH, "--explore", root, "--fanout", qfile,

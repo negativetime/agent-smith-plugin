@@ -142,6 +142,8 @@ def main():
         f"--question \"<the prompt>\" < /dev/null\n"
         f"Several independent questions: one file, '---' between them, run in parallel:\n"
         f"  ... --explore <dir> --fanout questions.txt -j 4 < /dev/null\n"
+        f"A fan-out writes fanout-brief.md (each answer's own opening): read that first, then "
+        f"only the whole answers you need.\n"
         f"Every answer cites path:line and says how many citations resolved; re-check the "
         f"load-bearing ones, then verdict.py good|bad --tag subagent-fanout --script smith_agent.\n"
         f"If this needs Claude's own judgment, or --explore failed on it, re-send the same Agent "

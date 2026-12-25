@@ -156,9 +156,15 @@ check(raised is not None and b"1302" in raised.read(),
       "smith_agent.py: the caller can still read z.ai's body for its stop reason")
 check("5 hours window is used up" in err, "smith_agent.py: stderr names the window")
 
+# The waits were 4/8/16/32 s until 2026-12-24; they are RETRY_WAITS now, each jittered x0.5-1.5
+# (the cap is the account's, and a minute was too short while siblings held the slots).
+smith_agent.RETRY_SCALE = 1.0
 calls, sleeps, raised, err = run_smith(ZAI, reply())
-check(calls == 5 and sleeps == [4, 8, 16, 32],
-      f"smith_agent.py: a concurrency 429 keeps its 4/8/16/32 s backoff (calls={calls})")
+W = smith_agent.RETRY_WAITS
+check(calls == len(W) + 1 and len(sleeps) == len(W)
+      and all(0.5 * w <= s <= 1.5 * w for w, s in zip(W, sleeps)),
+      f"smith_agent.py: a concurrency 429 keeps its backoff, every RETRY_WAITS step "
+      f"(calls={calls}, sleeps={[round(s, 1) for s in sleeps]})")
 
 print()
 print("ALL PASS" if all_pass else "SOME FAILED")

@@ -780,12 +780,25 @@ python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo \
   --question "Where is the sync conflict resolved? Cite file:line." < /dev/null
 # several independent questions in parallel: one file, separated by lines of ---
 python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo --fanout q.txt -j 4 < /dev/null
-# -> <out-dir>/fanout.md (all answers), plus qNN-*.md, *.jsonl transcripts, a JSON summary
+# -> <out-dir>/fanout-brief.md (READ FIRST: each answer's own opening), fanout.md (all answers
+#    whole), plus qNN-*.md, *.jsonl transcripts, a JSON summary with every file's size
 ```
 
-- **Default route is z.ai glm-5.3** (flat-rate Coding Plan) when `--model`/`--backend` are
-  omitted; tag defaults to `subagent-fanout`. `-j` defaults to 4 and is capped at 5 on z.ai
-  (it 429s past ~6 in flight; the client retries 429s with backoff). Local ollama defaults to
+- **Read `fanout-brief.md` first (2026-12-24), then only the full answers you need.** It holds
+  each answer's own opening (the agent leads with its direct answer), each question without
+  the preamble they share, and the path and size of every whole answer. Nothing is cut and no
+  second model summarises: measured on the 12-22/23 fan-outs, answers ran 9k-27k characters
+  because the questions asked for inventories (no code dumps, 11-94 checked citations each),
+  so a length cap would have thrown away what was asked for. A 6-question `fanout.md` was
+  86k characters; read it whole only when you need every answer.
+- **Default route is z.ai glm-5.4** (flat-rate Coding Plan) when `--model`/`--backend` are
+  omitted; tag defaults to `subagent-fanout`. `-j` defaults to 4 and is capped at 4 on z.ai
+  (5 until 2026-12-24). z.ai refuses past about 6 requests in flight, and the 6 are the
+  ACCOUNT's, so another session's pipeline counts: measured 12-24 with one running, 3 or 4
+  requests at once were all served, 5 -> 1 refused, 8 -> 2. A refused request waits and tries
+  again for about 165 s (jittered); a question that still dies on a 429/502/503 is **asked
+  again alone once its siblings are done**, and the summary lists it under `retried`. (On
+  12-22 one question of six was lost to the cap and re-asked by hand.) Local ollama defaults to
   `-j 1`. A metered route (Gemini API, Ollama `:cloud`) refuses to fan out without `--allow-metered`.
 - **Every answer cites `path:line`, and the tool checks each citation** against the real file
   (`cites: N valid / M invalid`, with examples of the bad ones in `fanout.md`). That catches
@@ -806,7 +819,7 @@ python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo --fanout q.txt
 - Keep using Claude's Agent tool when the job needs edits, a shell, judgment, or a chain of
   dependent steps. `gemini.py --batch` is still the tool for *one prompt over a known file list*.
 
-Probes: `python3 -B scripts/test_explore.py` (42 checks, a fake OpenAI server, no model
+Probes: `python3 -B scripts/test_explore.py` (70 checks, a fake OpenAI server, no model
 calls). Mutation-tested: dropping the stale-index check, the write refusal, or the
 empty-report rule each fails its own probe.
 
