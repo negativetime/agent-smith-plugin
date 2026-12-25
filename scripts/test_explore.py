@@ -144,6 +144,12 @@ got = lead("**What it returns** — a string, or `None`:\n\n- a string naming th
            "- `None` when the lanes may be used\n\n## Callers\n\n" + PARA) or ""
 check("- `None` when the lanes may be used" in got and not got.rstrip().endswith(":"),
       f"U11 a block that ends in a colon takes what it introduces ({got[-60:]!r})")
+INTRO = ("Everything below was read in the source and nothing is inferred. The rack row is built "
+         "in the page's constructor and laid out in resized(); its three switches are plain "
+         "TextButtons in one radio group, and the members that hold them are these:")
+got = lead(f"{INTRO}\n\n- `rackButtons` at EffectsPage.h:90\n- `rackLabel` at EffectsPage.h:91\n\n## 2. Layout\n\nMore.") or ""
+check(len(INTRO) >= 200 and got.endswith("- `rackLabel` at EffectsPage.h:91"),
+      f"U11 ...also when that block is long enough to stand alone ({got[-50:]!r})")
 check(lead("y" * 195 + "\n\n## 1. Evidence") == "y" * 195
       and lead(f"short label\n\n## 1. Evidence\n\n{PARA}\n\nMore.") == f"short label\n\n## 1. Evidence\n\n{PARA}",
       "U11 the lead never ends on a heading with nothing under it")

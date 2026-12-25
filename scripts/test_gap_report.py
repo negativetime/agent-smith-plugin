@@ -150,6 +150,9 @@ main_lines = [
     _use("s1", "mcp__browser__screenshot"), _res("s1", "two views", images=2),
     _use("b1", "Bash"), _res("b1", "b" * 60_000),                         # not a Read
     _use("d1", "Read", "/x/review.diff"), _res("d1", "d" * 50_000),       # a diff is code too
+    # 29,700 characters of text, but a line of 39,000+ once every newline is escaped: the
+    # line passes the cheap length test, so only the count of its TEXT keeps it out.
+    _use("r6", "Read", "/x/nearly.md"), _res("r6", "ab\n" * 9_900),
 ]
 with open(os.path.join(tx, "proj", "sess.jsonl"), "w") as f:
     f.write("".join(_j.dumps(d) + "\n" for d in main_lines))
@@ -166,8 +169,8 @@ os.utime(old, (_time.time() - 40 * 86400,) * 2)
 
 if hasattr(G, "claude_reads"):
     got = G.claude_reads(30, tx)
-    check("long reads: the document and the subagent's log; not code, a diff, short, fleet "
-          "output, Bash, a resumed copy or a 40-day-old file", (got.get("long_reads"),
+    check("long reads: the document and the subagent's log; not code, a diff, short, just "
+          "under the floor, fleet output, Bash, a resumed copy or a 40-day-old file", (got.get("long_reads"),
                                                        got.get("long_read_chars")), (2, 71_000))
     check("the longest reads are listed for judging by eye",
           (got.get("top") or [None])[0], (40_000, "/x/notes.md"))
@@ -228,8 +231,16 @@ check("long-document row counts the 2 long reads and their size",
 check("long-document row: 2 fleet runs in 30 days (the head-to-head and the old run are not "
       "among them) is 50%", ("2 run(s) in the last 30 days" in doc, "50%" in doc), (True, True))
 check("long-document row lists the longest read", "/x/notes.md" in doc, True)
-check("a 10-day-old audit is called out, with its age",
-      ("10 days old" in out, "--refresh" in out), (True, True))
+check("the header gives the audit's age", "(10 days old)" in out, True)
+check("a 10-day-old audit gets its own warning line",
+      "⚠ The token audit is 10 days old" in out and "Re-run with --refresh" in out, True)
+fresh = os.path.join(tx, "audit-fresh.json")
+with open(audit) as f_in, open(fresh, "w") as f_out:
+    f_out.write(f_in.read())
+p = _sp.run([sys.executable, "-B", SRC, "--audit", fresh], capture_output=True, text=True,
+            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx), timeout=120)
+check("a fresh audit gets no warning", ("(0 days old)" in p.stdout, "⚠ The token audit" in p.stdout),
+      (True, False))
 
 # 10. --refresh that fails says so (found 12-24: the audit script could not write its file,
 # exited 1, and the report went on with the old audit without a word).

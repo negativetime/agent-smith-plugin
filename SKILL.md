@@ -819,7 +819,7 @@ python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo --fanout q.txt
 - Keep using Claude's Agent tool when the job needs edits, a shell, judgment, or a chain of
   dependent steps. `gemini.py --batch` is still the tool for *one prompt over a known file list*.
 
-Probes: `python3 -B scripts/test_explore.py` (70 checks, a fake OpenAI server, no model
+Probes: `python3 -B scripts/test_explore.py` (71 checks, a fake OpenAI server, no model
 calls). Mutation-tested: dropping the stale-index check, the write refusal, or the
 empty-report rule each fails its own probe.
 
