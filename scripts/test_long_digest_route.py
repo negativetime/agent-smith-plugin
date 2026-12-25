@@ -37,6 +37,9 @@ with open(CLI_OK, "w") as f:
 os.chmod(CLI_FAIL, 0o755)
 os.chmod(CLI_OK, 0o755)
 os.environ["GEMINI_CLI"] = CLI_FAIL
+# The Gemini hold (2026-12-24), as the route reads it: lifted for probes 1-9, which test the
+# ladder WITH its CLI lane; probe 10 turns it on with its own dates. Never today's clock.
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
 
 
 def cli_calls():
@@ -293,6 +296,73 @@ cli_reset()
 code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
 check("explicit --backend gemini-cli that fails still exits (no silent reroute)",
       code != 0 and not sent and cli_calls() == ["fail"], f"exit {code}, {where(sent)}")
+
+# 10. THE GEMINI HOLD (2026-12-24). Josh 12-23: "Gemini is tapped out for the month"; that day
+# the CLI answered 429 and then hung, and a hung CLI costs its whole 600 s timeout before a
+# spill reaches z.ai. While the hold is on a spill never picks the CLI, even one that would
+# have answered (CLI_OK), so the skip is the hold's doing and not a failure's.
+import datetime
+
+_hold = getattr(gemini, "gemini_hold", None)       # absent in a copy from before the hold
+os.environ["GEMINI_CLI"] = CLI_OK
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2999-01-01"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("hold on: a spill skips a CLI that would have answered, and goes to z.ai",
+      code == 0 and not cli_calls() and where(sent) == "cloud glm-5.4",
+      f"exit {code}, cli {cli_calls()}, {where(sent)}")
+check("the skip names the hold and its date", "held until 2999-01-01" in err, err[-200:])
+os.environ["SMITH_OLLAMA_BALANCE"] = "40"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("hold on: Ollama Cloud still takes the spill it can",
+      where(sent) == f"local {CLOUD}" and not cli_calls(), f"cli {cli_calls()}, {where(sent)}")
+os.environ["SMITH_OLLAMA_BALANCE"] = "none"
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2000-01-01"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("hold date passed: the CLI lane is back",
+      code == 0 and cli_calls() == ["ok"] and not sent and "held until" not in err,
+      f"exit {code}, cli {cli_calls()}, {where(sent)}")
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "next month"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+check("a hold date that is not a date KEEPS the hold, and says so",
+      not cli_calls() and where(sent) == "cloud glm-5.4" and "not a date" in err,
+      f"cli {cli_calls()}, {where(sent)}")
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = ""
+_code_date = getattr(gemini, "GEMINI_HOLD_UNTIL", None)
+gemini.GEMINI_HOLD_UNTIL = "2999-01-01"            # so this probe never reads today's clock
+cli_reset()
+code, sent, err = run(["--tag", "long-digest"], "x" * (LIMIT + 1))
+gemini.GEMINI_HOLD_UNTIL = _code_date
+check("an empty SMITH_GEMINI_HOLD_UNTIL means the date in the code, never 'lifted'",
+      not cli_calls() and where(sent) == "cloud glm-5.4", f"cli {cli_calls()}, {where(sent)}")
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2999-01-01"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
+check("hold on: an explicit --backend gemini-cli still runs, behind a warning",
+      code == 0 and cli_calls() == ["ok"] and "WARNING" in err and "held until 2999-01-01" in err,
+      f"exit {code}, cli {cli_calls()}")
+code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
+check("hold on: a call that never goes near Gemini says nothing about it",
+      where(sent) == f"local {QWEN4}" and "held until" not in err, where(sent))
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
+cli_reset()
+code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
+check("hold off: an explicit --backend gemini-cli runs with no warning",
+      code == 0 and cli_calls() == ["ok"] and "held until" not in err, f"exit {code}")
+# The date written in the code, read against fixed days.
+os.environ.pop("SMITH_GEMINI_HOLD_UNTIL")
+check("the code's own date is 2027-01-01 (Josh 12-23: 'tapped out for the month')",
+      getattr(gemini, "GEMINI_HOLD_UNTIL", None) == "2027-01-01",
+      str(getattr(gemini, "GEMINI_HOLD_UNTIL", None)))
+check("on 2026-12-31 the lanes are held until 2027-01-01",
+      _hold is not None and _hold(datetime.date(2026, 12, 31)) == "2027-01-01")
+check("on 2027-01-01 they are not", _hold is not None and _hold(datetime.date(2027, 1, 1)) is None)
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
+check("SMITH_GEMINI_HOLD_UNTIL=off lifts it",
+      _hold is not None and _hold(datetime.date(2026, 12, 31)) is None)
 
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

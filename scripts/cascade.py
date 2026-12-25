@@ -20,7 +20,8 @@ beside the claude-mem observer, so the flat-rate z.ai plan fills that role:
                                           default ladder, reachable only via --ladder
                                           after `ollama pull gpt-oss:20b`
     T2 glm-5.4       z.ai Coding Plan     flat-rate, $0 marginal (glm-5.3 until 2026-12-20)
-    T3 gemini-cli    Google AI Pro login  paid already, text only
+    T3 gemini-cli    Google login         CAPPED at $20 a month (Josh 2026-12-23), text only;
+                                          gemini.py skips it while gemini_hold() is on
 """
 import argparse
 import json

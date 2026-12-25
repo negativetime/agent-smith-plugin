@@ -412,6 +412,35 @@ CLOUD_SPILL_FOR_TAG = {
 GEMINI_CLI_SPILL_FOR_TAG = {
     "long-digest": {"max_bytes": 600_000},
 }
+#: THE GEMINI HOLD (2026-12-24). Josh 12-23: "Gemini is tapped out for the month, we should use
+#: cloud models on Ollama"; the lanes sit under a $20 a month cap he keeps "mostly for
+#: experiments", so "Pro plan, flat-paid" above was wrong about the CLI. That day the CLI answered
+#: HTTP 429 ("exceeded its monthly s...") after about 1,190 judge calls and then HUNG, a one-line
+#: test included; a hung CLI costs call_gemini_cli's whole 600 s before a spill reaches z.ai.
+#: Until this date no route picks a Gemini lane BY ITSELF: a long-digest spill skips the CLI and
+#: --cascade skips T3. A call that names Gemini, or has no other default (--file with a PDF, a
+#: tag in no table), still runs, behind a warning. The date is Claude's reading of "for the
+#: month" (calendar December; the cap may reset on a billing date instead), so try one small
+#: call before trusting the lane again. SMITH_GEMINI_HOLD_UNTIL=YYYY-MM-DD moves the date and
+#: =off lifts the hold; empty means the date here, and a value that is not a date KEEPS the hold.
+GEMINI_HOLD_UNTIL = "2027-01-01"
+GEMINI_HOLD_WHY = "monthly cap hit 2026-12-23, then the CLI hung"
+
+
+def gemini_hold(today=None):
+    """What the Gemini lanes are held until, as text for a message ("2027-01-01"), or None when
+    they may be used. `today` is a datetime.date (the tests pass one); default the local date."""
+    import datetime
+    until = (os.environ.get("SMITH_GEMINI_HOLD_UNTIL") or "").strip() or GEMINI_HOLD_UNTIL
+    if until.lower() in ("off", "0", "no", "none"):
+        return None
+    try:
+        last = datetime.date.fromisoformat(until)
+    except ValueError:
+        return f"{until!r} (SMITH_GEMINI_HOLD_UNTIL is not a date, so the hold stays)"
+    return until if (today or datetime.date.today()) < last else None
+
+
 #: Kept back for agent-gym runs, and so the lane never runs into overage.
 OLLAMA_RESERVE_USD = float(os.environ.get("SMITH_OLLAMA_RESERVE_USD") or 5)
 OLLAMA_BALANCE_CACHE = os.path.expanduser("~/Library/Caches/agent-smith/ollama_balance.json")
@@ -478,8 +507,11 @@ def _spill(args, why, n_chars):
                   else f"the Ollama Cloud allowance is down to ${left:.2f}, the reserve")
     g = GEMINI_CLI_SPILL_FOR_TAG.get(tag)
     n_bytes = getattr(args, "_spill_bytes", n_chars)
+    held = gemini_hold() if g is not None else None
     if g is None:
         greason = "no Gemini CLI lane for this tag"
+    elif held:
+        greason = f"the Gemini lanes are held until {held}"
     elif args.batch:
         greason = "a --batch goes to z.ai"
     elif n_bytes > g["max_bytes"]:
@@ -489,8 +521,8 @@ def _spill(args, why, n_chars):
     else:
         args.backend, args.model = "gemini-cli", None
         args._cli_spill = True
-        log(f"[route] {why}: --tag {tag} spills from {local} to the Gemini CLI (Pro plan; "
-            f"Ollama Cloud skipped: {reason}); z.ai if the CLI fails")
+        log(f"[route] {why}: --tag {tag} spills from {local} to the Gemini CLI (capped at $20 "
+            f"a month; Ollama Cloud skipped: {reason}); z.ai if the CLI fails")
         return
     log(f"[route] {why}: --tag {tag} spills from {local} to z.ai ({reason}; {greason})")
     args.model = None
@@ -1424,7 +1456,8 @@ def call_gemini_cli(prompt, system, temperature, model, preflight=False):
 
     log("\n--- gemini-cli meta ---")
     auth = "API key (via CLI)" if use_key else "OAuth/subscription"
-    log(f"backend: gemini-cli  model: {mname}  auth: {auth}  (no API rate-limit)")
+    log(f"backend: gemini-cli  model: {mname}  auth: {auth}  (its own $20 a month cap, "
+        f"not the API's rate limit)")
     if toks:
         log(f"tokens: prompt={toks.get('prompt')} total={toks.get('total')} thoughts={toks.get('thoughts')}")
 
@@ -2564,6 +2597,11 @@ def run_cascade(args, prompt, t0):
             log(f"[cascade] skip {label}: {env_needed} is not set")
             path.append(f"{name}:skip")
             continue
+        held = gemini_hold() if rung["backend"] in ("gemini", "gemini-cli") else None
+        if held:
+            log(f"[cascade] skip {label}: the Gemini lanes are held until {held}")
+            path.append(f"{name}:skip")
+            continue
 
         max_tokens = cascade.floor_max_tokens(name, args.max_tokens)
         sys_eff, tailored = tailor_system(args.system, rung["model"], args.tag, args.no_tailor)
@@ -2625,7 +2663,8 @@ def main():
     ap.add_argument("--backend", choices=["gemini", "gemini-cli", "fm", "ollama", "openai"],
                     default=None,
                     help="gemini (cloud API, default — files/grounding/JSON) | gemini-cli (drives the "
-                         "logged-in Gemini CLI on your OAuth/subscription quota — no API rate limits) | "
+                         "logged-in Gemini CLI on your OAuth login — its own $20 a month cap, see "
+                         "gemini_hold) | "
                          "fm (Apple on-device, free/offline/private) | ollama (local model, free/unlimited) | "
                          "openai (ANY OpenAI-compatible endpoint via --base-url: Groq/Cerebras/OpenRouter/"
                          "GitHub Models/local servers; auth = OPENAI_API_KEY env if set).")
@@ -2786,6 +2825,15 @@ def main():
     if not args.cascade:
         args.backend = args.backend or "gemini"
         enforce_soundcheck_guard(args)    # --cascade checks this per rung instead
+        held = gemini_hold() if args.backend in ("gemini", "gemini-cli") else None
+        if held and not args.list_models:
+            # Not a refusal: the caller named this lane, or nothing else can take the call
+            # (--file with a PDF). But say it before the wait, not after a 429 or a hang.
+            log(f"WARNING: the Gemini lanes are held until {held} ({GEMINI_HOLD_WHY}). "
+                f"--backend {args.backend} still runs because this call names it or has no "
+                f"other default, and it may fail or hang. Other lanes: z.ai (--backend openai "
+                f"--base-url zai-coding --model {ZAI_MODEL}), or Ollama Cloud (--backend ollama "
+                f"--model gpt-oss:120b-cloud --think low).")
 
     if args.think:
         # Refuse rather than ignore: a switch that silently does nothing is the house bug

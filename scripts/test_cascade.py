@@ -108,6 +108,9 @@ os.environ["SMITH_LEDGER"] = os.path.join(tmp, "usage.jsonl")
 os.environ["SMITH_NO_ARCHIVE"] = "1"
 os.environ["ZAI_API_KEY"] = "test"
 os.environ["SMITH_WITNESS_RATE"] = "0"
+# T3 (the Gemini CLI) is tested here as a rung like any other, so the Gemini hold (2026-12-24)
+# is lifted; its own probes, with their own dates, are below. Never today's clock.
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
 gemini._witness = lambda *a, **k: None          # the witness would make a real model call
 
 
@@ -190,6 +193,24 @@ check(ledger()[-1]["status"] == "exhausted", "e2e: exhaustion is ledgered")
 code, out, err, calls = run(["--cascade", "--tag", "code-draft", "--gate", "python", "go"],
                             {"T2": "def f(:\n  pass", "T3": "def f():\n    return 1"})
 check(out.strip() == "def f():\n    return 1" and calls == ["T2", "T3"], "e2e: --gate python escalates on a syntax error")
+
+# The Gemini hold (2026-12-24): while it is on, T3 is skipped like a rung with no key. It is
+# never called (a hung CLI costs 600 s), and a ladder with nothing left exits 1.
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2999-01-01"
+code, out, err, calls = run(["--cascade", "--tag", "code-draft", "--gate", "python", "go"],
+                            {"T2": "def f(:\n  pass", "T3": "def f():\n    return 1"})
+check(code == 1 and out == "" and calls == ["T2"], f"hold: T3 is skipped, never called {calls}")
+check("held until 2999-01-01" in err, "hold: the skip names the hold and its date")
+check(ledger()[-1]["status"] == "exhausted" and "T3:skip" in ledger()[-1]["cascade"],
+      f"hold: the skip is in the ledgered path {ledger()[-1].get('cascade')}")
+code, out, err, calls = run(["--cascade", "--tag", "code-draft", "go"], {"T2": "from glm", "T3": "x"})
+check(out.strip() == "from glm" and calls == ["T2"] and "held until" not in err,
+      "hold: a ladder that never reaches T3 says nothing about it")
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "2000-01-01"
+code, out, err, calls = run(["--cascade", "--tag", "code-draft", "--gate", "python", "go"],
+                            {"T2": "def f(:\n  pass", "T3": "def f():\n    return 1"})
+check(calls == ["T2", "T3"] and out.strip() == "def f():\n    return 1", f"hold: past its date T3 runs again {calls}")
+os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
 
 # SoundCheck: cloud rungs are DROPPED, never used, never silently rerouted.
 sc = os.path.join(tmp, "soundcheck-stuff")
