@@ -418,8 +418,9 @@ GEMINI_CLI_SPILL_FOR_TAG = {
 #: HTTP 429 ("exceeded its monthly s...") after about 1,190 judge calls and then HUNG, a one-line
 #: test included; a hung CLI costs call_gemini_cli's whole 600 s before a spill reaches z.ai.
 #: Until this date no route picks a Gemini lane BY ITSELF: a long-digest spill skips the CLI and
-#: --cascade skips T3. A call that names Gemini, or has no other default (--file with a PDF, a
-#: tag in no table), still runs, behind a warning. The date is Claude's reading of "for the
+#: --cascade skips T3. A call that names Gemini, or lands on it because no table routes its tag
+#: (or it is a vision-prescreen with a PDF), still runs, behind a warning printed where the
+#: request is made. The date is Claude's reading of "for the
 #: month" (calendar December; the cap may reset on a billing date instead), so try one small
 #: call before trusting the lane again. SMITH_GEMINI_HOLD_UNTIL=YYYY-MM-DD moves the date and
 #: =off lifts the hold; empty means the date here, and a value that is not a date KEEPS the hold.
@@ -439,6 +440,20 @@ def gemini_hold(today=None):
     except ValueError:
         return f"{until!r} (SMITH_GEMINI_HOLD_UNTIL is not a date, so the hold stays)"
     return until if (today or datetime.date.today()) < last else None
+
+
+def _warn_gemini_hold(backend):
+    """Say it BEFORE the wait when a call is about to reach a held Gemini lane. Not a refusal:
+    the caller named the lane, or no table routes its tag anywhere else. Called where the
+    request is made, never at routing time: a call that is refused first (a --think or a
+    --batch the lane cannot take) must not be told that it "still runs"."""
+    held = gemini_hold()
+    if held:
+        log(f"WARNING: the Gemini lanes are held until {held} ({GEMINI_HOLD_WHY}). "
+            f"--backend {backend} still runs because this call names it or has no other "
+            f"default, and it may fail or hang. Other lanes: z.ai (--backend openai --base-url "
+            f"zai-coding --model {ZAI_MODEL}), or Ollama Cloud (--backend ollama --model "
+            f"gpt-oss:120b-cloud --think low).")
 
 
 #: Kept back for agent-gym runs, and so the lane never runs into overage.
@@ -2825,15 +2840,6 @@ def main():
     if not args.cascade:
         args.backend = args.backend or "gemini"
         enforce_soundcheck_guard(args)    # --cascade checks this per rung instead
-        held = gemini_hold() if args.backend in ("gemini", "gemini-cli") else None
-        if held and not args.list_models:
-            # Not a refusal: the caller named this lane, or nothing else can take the call
-            # (--file with a PDF). But say it before the wait, not after a 429 or a hang.
-            log(f"WARNING: the Gemini lanes are held until {held} ({GEMINI_HOLD_WHY}). "
-                f"--backend {args.backend} still runs because this call names it or has no "
-                f"other default, and it may fail or hang. Other lanes: z.ai (--backend openai "
-                f"--base-url zai-coding --model {ZAI_MODEL}), or Ollama Cloud (--backend ollama "
-                f"--model gpt-oss:120b-cloud --think low).")
 
     if args.think:
         # Refuse rather than ignore: a switch that silently does nothing is the house bug
@@ -2963,6 +2969,7 @@ def main():
                                       search=args.search,
                                       reasoning_effort=_zai_effort(args))
         else:
+            _warn_gemini_hold(args.backend)      # silent for a spill: it only gets here unheld
             try:
                 text = call_gemini_cli(prompt, sys_eff, args.temperature, args.model,
                                        preflight=args.preflight)
@@ -2998,6 +3005,7 @@ def main():
 
     # --- gemini backend (default) ---
     key = api_key()
+    _warn_gemini_hold(args.backend)
     default_model = DEFAULT_MODEL_BY_TAG.get(args.tag, "flash")
     if args.model is None and args.tag in DEFAULT_MODEL_BY_TAG:
         log(f"[route] --tag {args.tag} defaults to {default_model} "

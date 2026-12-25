@@ -111,11 +111,12 @@ if hasattr(G, "readonly_dispatches"):
 else:
     check("fan-out row counts the 2 read-only questions of 5 Agent calls", "no readonly_dispatches", 2)
 
-# 7. The screenshot and long-document rows count what Claude actually took in (2026-12-24).
-# Until then both came from token_audit.json: every Read character, code included (181M
-# claimed in 30 days), and each image's base64 LENGTH as if it were text (164.7M "characters",
-# ~41M "tokens"; an image costs at most 4,784 tokens whatever its file size). Read from real
-# transcripts the same five days held 77 images and 15 long non-code reads.
+# 7. Every Claude-side count is read from the transcripts (2026-12-24), in one pass, with one
+# window. Until then the screenshot and long-document rows came from token_audit.json: every
+# Read character, code included (181M claimed in 30 days), and each image's base64 LENGTH as
+# if it were text (164.7M "characters", ~41M "tokens"; an image costs at most 4,784 tokens
+# whatever its file size). The web research row came from it too, and its tool counts cover
+# every transcript on disk, not 30 days.
 import json as _j
 import subprocess as _sp
 import tempfile as _t
@@ -153,33 +154,47 @@ main_lines = [
     # 29,700 characters of text, but a line of 39,000+ once every newline is escaped: the
     # line passes the cheap length test, so only the count of its TEXT keeps it out.
     _use("r6", "Read", "/x/nearly.md"), _res("r6", "ab\n" * 9_900),
+    _use("w1", "WebSearch"), _res("w1", "ten results"),                   # three web calls
+    _use("w2", "WebFetch"), _res("w2", "a page"),
+    _use("w3", "mcp__claude_ai_Exa__web_search_exa"), _res("w3", "hits"),
+    # the word in prose is not a call
+    {"type": "assistant", "message": {"content": [{"type": "text", "text": 'I will run "WebSearch" next.'}]}},
 ]
 with open(os.path.join(tx, "proj", "sess.jsonl"), "w") as f:
     f.write("".join(_j.dumps(d) + "\n" for d in main_lines))
 with open(os.path.join(tx, "proj", "resumed.jsonl"), "w") as f:           # a resumed session
-    f.write("".join(_j.dumps(d) + "\n" for d in main_lines[:2] + main_lines[8:10]))  # copies r1, r5
+    f.write("".join(_j.dumps(d) + "\n" for d in main_lines[:2] + main_lines[8:10] + main_lines[18:20]))  # copies r1, r5, w1
 with open(os.path.join(tx, "proj", "sess", "subagents", "agent-1.jsonl"), "w") as f:
     f.write(_j.dumps(_use("a1", "Read", "/x/build.log")) + "\n"
-            + _j.dumps(_res("a1", "l" * 31_000)) + "\n")
+            + _j.dumps(_res("a1", "l" * 31_000)) + "\n"
+            + _j.dumps(_use("w4", "WebSearch")) + "\n")                    # a subagent's search
 old = os.path.join(tx, "proj", "old.jsonl")
 with open(old, "w") as f:
     f.write(_j.dumps(_use("o1", "Read", "/x/ancient.md")) + "\n"
-            + _j.dumps(_res("o1", "o" * 90_000)) + "\n")
+            + _j.dumps(_res("o1", "o" * 90_000)) + "\n"
+            + _j.dumps(_use("o2", "WebSearch")) + "\n")
 os.utime(old, (_time.time() - 40 * 86400,) * 2)
+# A file still being written whose early turns are older than the window: only its new turn counts.
+stamped = dict(_use("t1", "WebSearch"), timestamp="2020-01-01T00:00:00.000Z")
+with open(os.path.join(tx, "proj", "long-lived.jsonl"), "w") as f:
+    f.write(_j.dumps(stamped) + "\n")
 
-if hasattr(G, "claude_reads"):
-    got = G.claude_reads(30, tx)
+if hasattr(G, "claude_side"):
+    got = G.claude_side(30, tx)
     check("long reads: the document and the subagent's log; not code, a diff, short, just "
-          "under the floor, fleet output, Bash, a resumed copy or a 40-day-old file", (got.get("long_reads"),
-                                                       got.get("long_read_chars")), (2, 71_000))
+          "under the floor, fleet output, Bash, a resumed copy or a 40-day-old file",
+          (got.get("long_reads"), got.get("long_read_chars")), (2, 71_000))
     check("the longest reads are listed for judging by eye",
           (got.get("top") or [None])[0], (40_000, "/x/notes.md"))
     check("images: 3 in 2 tool results, a resumed copy counted once",
           (got.get("images"), got.get("image_results")), (3, 2))
+    check("web calls: 4 (search, fetch, Exa, a subagent's search); not a resumed copy, an old "
+          "file, a turn from before the window, or the word in prose", got.get("web_calls"), 4)
+    check("...and how many of them a subagent made", got.get("web_calls_sub"), 1)
 else:
-    check("gap_report has claude_reads", "missing", "present")
+    check("gap_report has claude_side", "missing", "present")
 
-# 8. A head-to-head is a benchmark, not delegated work: its runs carry "h2h-MMDD" in purpose
+# 8. A head-to-head is a benchmark, not delegated work: its purpose STARTS with "h2h-MMDD"
 # (630 rows on 12-18/19 would otherwise read as fleet long-digest and doc-format usage).
 check("a head-to-head run is a benchmark",
       G.is_benchmark({"tag": "long-digest", "purpose": "h2h-1218 glm long-digest d01"}), True)
@@ -197,21 +212,27 @@ led = os.path.join(tx, "usage.jsonl")
 with open(led, "w") as f:
     for row in [
         {"ts": ago(2), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b", "images": 1},
-        {"ts": ago(200), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b", "images": 5},
+        # one tall screenshot, cut into 4 parts for the local model: still ONE image
+        {"ts": ago(2), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b",
+         "images": 4, "files": ["tall.png"]},
+        # a run from before tags, classed by what it carried; recent, so it is in the 30 days
+        {"ts": ago(1), "script": "gemini", "model": "qwen3-vl:4b", "images": 1},
+        {"ts": ago(200), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b",
+         "images": 5, "batch": 5},
         {"ts": ago(3), "script": "gemini", "tag": "long-digest", "model": "qwen4-smith:35b-a3b"},
         {"ts": ago(3), "script": "gemini", "tag": "long-digest", "model": "glm-5.4"},
+        # one run that took three documents: three documents
+        {"ts": ago(2), "script": "gemini", "tag": "long-digest", "model": "glm-5.4",
+         "files": ["a.md", "b.md", "c.md"]},
         {"ts": ago(5), "script": "gemini", "tag": "long-digest", "model": "glm-5.4",
          "purpose": "h2h-1218 glm long-digest d07"},
         {"ts": ago(90), "script": "gemini", "tag": "long-digest", "model": "glm-5.3"},
+        {"ts": ago(2), "script": "gemini", "tag": "research", "model": "glm-5.4", "search": True},
+        {"ts": ago(120), "script": "gemini", "tag": "research", "model": "glm-5.3", "search": True},
     ]:
         f.write(_j.dumps(row) + "\n")
-audit = os.path.join(tx, "audit.json")
-with open(audit, "w") as f:
-    _j.dump({"tool_calls": [["WebSearch", 4]], "tool_result_chars": [["Read", 181_300_000],
-                                                                     ["Read [images]", 164_700_000]]}, f)
-os.utime(audit, (_time.time() - 10 * 86400,) * 2)
-p = _sp.run([sys.executable, "-B", SRC, "--audit", audit], capture_output=True, text=True,
-            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx), timeout=120)
+ENV = dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx)
+p = _sp.run([sys.executable, "-B", SRC], capture_output=True, text=True, env=ENV, timeout=120)
 out = p.stdout
 
 
@@ -221,43 +242,29 @@ def row(name):
     return part[1].split("──", 1)[0] if len(part) == 2 else ""
 
 
-shot, doc = row("screenshot / vision triage"), row("long-document digest")
+web, shot, doc = row("web research"), row("screenshot / vision triage"), row("long-document digest")
+check("web research row: 4 calls from the transcripts (1 by a subagent), 1 fleet run in 30 "
+      "days (2 lifetime), 20%",
+      ("4 calls (1 by subagents)" in web, "1 run(s) in the last 30 days" in web, "2 lifetime" in web,
+       "20%" in web), (True, True, True, True))
 check("screenshot row counts images, never characters, and calls its estimate a ceiling",
       ("3 images" in shot, "M chars" in shot, "at most ~14k" in shot), (True, False, True))
-check("screenshot row: 1 fleet image in 30 days against 3 on Claude is 25%",
-      ("1 image" in shot and "6 lifetime" in shot, "25%" in shot), (True, True))
+check("screenshot row: 3 fleet images in 30 days (a tall one cut in 4 is one; a recent untagged "
+      "run counts) against 3 on Claude is 50%",
+      ("3 image(s) in the last 30 days" in shot, "8 lifetime" in shot, "50%" in shot), (True, True, True))
 check("long-document row counts the 2 long reads and their size",
       ("2 reads" in doc, "71,000" in doc, "181" in doc), (True, True, False))
-check("long-document row: 2 fleet runs in 30 days (the head-to-head and the old run are not "
-      "among them) is 50%", ("2 run(s) in the last 30 days" in doc, "50%" in doc), (True, True))
+check("long-document row: 5 fleet documents in 30 days (a run of three files is three; the "
+      "head-to-head and the old run are not among them) is 71%",
+      ("5 document(s) in the last 30 days" in doc, "6 lifetime" in doc, "71%" in doc), (True, True, True))
 check("long-document row lists the longest read", "/x/notes.md" in doc, True)
-check("the header gives the audit's age", "(10 days old)" in out, True)
-check("a 10-day-old audit gets its own warning line",
-      "⚠ The token audit is 10 days old" in out and "Re-run with --refresh" in out, True)
-fresh = os.path.join(tx, "audit-fresh.json")
-with open(audit) as f_in, open(fresh, "w") as f_out:
-    f_out.write(f_in.read())
-p = _sp.run([sys.executable, "-B", SRC, "--audit", fresh], capture_output=True, text=True,
-            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx), timeout=120)
-check("a fresh audit gets no warning", ("(0 days old)" in p.stdout, "⚠ The token audit" in p.stdout),
-      (True, False))
+check("the report says nothing of a token audit", "audit" in out.lower(), False)
 
-# 10. --refresh that fails says so (found 12-24: the audit script could not write its file,
-# exited 1, and the report went on with the old audit without a word).
-stub = os.path.join(tx, "audit_stub.py")
-with open(stub, "w") as f:
-    f.write("import sys\nprint('PermissionError: cannot write token_audit.json', file=sys.stderr)\nsys.exit(3)\n")
-p = _sp.run([sys.executable, "-B", SRC, "--audit", audit, "--refresh"], capture_output=True,
-            text=True, timeout=120,
-            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx, SMITH_AUDIT_SCRIPT=stub))
-check("a failed --refresh is reported, with its exit code and last line",
-      ("refresh FAILED (exit 3)" in p.stderr, "cannot write token_audit.json" in p.stderr), (True, True))
-check("...and the report still prints, on the old audit, saying how old", "10 days old" in p.stdout, True)
-p = _sp.run([sys.executable, "-B", SRC, "--audit", audit, "--refresh"], capture_output=True,
-            text=True, timeout=120,
-            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx,
-                     SMITH_AUDIT_SCRIPT=os.path.join(tx, "no-such-script.py")))
-check("--refresh with no audit script says nothing was refreshed", "not refreshed" in p.stderr, True)
+# 10. The report reads no token_audit.json any more, so the flags that pointed at one are
+# refused, not ignored.
+for flag in (["--refresh"], ["--audit", "x.json"]):
+    p = _sp.run([sys.executable, "-B", SRC] + flag, capture_output=True, text=True, env=ENV, timeout=120)
+    check(f"{flag[0]} is refused", (p.returncode, "unrecognized arguments" in p.stderr), (2, True))
 
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

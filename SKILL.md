@@ -31,8 +31,9 @@ description: >-
 > "mostly for experiments": the CLI is NOT a flat, already-paid lane, whatever older text below
 > says. On 12-23 it answered 429 after about 1,190 judge calls, then hung (a hung CLI costs
 > its whole 600 s timeout). In code since 12-24 (`gemini_hold()` in gemini.py): a long-digest
-> spill skips the CLI, `--cascade` skips T3, and a call that names `--backend gemini|gemini-cli`
-> or has no other default (a PDF `--file`) still runs, behind a WARNING. Use z.ai, or Ollama
+> spill skips the CLI, `--cascade` skips T3, and a call that names `--backend gemini|gemini-cli`,
+> or lands on Gemini because no table routes its tag, still runs, behind a WARNING printed
+> where the request is made. Use z.ai, or Ollama
 > Cloud (`--backend ollama --model gpt-oss:120b-cloud --think low`, or
 > `deepseek-v4.1-flash:1214-cloud --think low`; never SoundCheck material). No Gemini as judge,
 > second reader or fallback. `SMITH_GEMINI_HOLD_UNTIL=YYYY-MM-DD` moves the date, `=off` lifts
@@ -484,7 +485,9 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   surveys missed every Aug-Dec 2026 release. The compensating control is yours: re-verify
   every version, date and "latest X" claim, and pass `--model pro` by hand when an answer is
   correctness-critical and hard to re-verify (release/model surveys are the measured worst
-  case). Delegated share: 41% at 12-20, up from 2% at 07-25. The two bullets below are the
+  case). Delegated share: 41% at 12-20, up from 2% at 07-25; but that 41% set the ledger's
+  LIFETIME against 30 days of Claude calls. On the same 30 days (12-24) it is 1%: 7 fleet runs
+  against 509 Claude calls, 358 of them made by subagents. The two bullets below are the
   history behind this.
 - **Research on z.ai — SECOND LANE, NOT A REPLACEMENT (measured 2026-08-10).** z.ai's own
   `web_search` tool works on the Coding Plan endpoint and is wired to `--search` on the
@@ -781,16 +784,19 @@ python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo \
 # several independent questions in parallel: one file, separated by lines of ---
 python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo --fanout q.txt -j 4 < /dev/null
 # -> <out-dir>/fanout-brief.md (READ FIRST: each answer's own opening), fanout.md (all answers
-#    whole), plus qNN-*.md, *.jsonl transcripts, a JSON summary with every file's size
+#    whole), plus qNN-*.md, *.jsonl transcripts; the JSON summary on stdout gives the size of
+#    the brief, of fanout.md and of each answer
 ```
 
 - **Read `fanout-brief.md` first (2026-12-24), then only the full answers you need.** It holds
   each answer's own opening (the agent leads with its direct answer), each question without
-  the preamble they share, and the path and size of every whole answer. Nothing is cut and no
-  second model summarises: measured on the 12-22/23 fan-outs, answers ran 9k-27k characters
-  because the questions asked for inventories (no code dumps, 11-94 checked citations each),
-  so a length cap would have thrown away what was asked for. A 6-question `fanout.md` was
-  86k characters; read it whole only when you need every answer.
+  the preamble they share, and the path and size of every whole answer. The answers
+  themselves are never cut (`fanout.md`, `qNN-*.md`) and no second model summarises them;
+  the brief shows up to 700 characters of each opening and 300 of each question. Measured
+  on the 12-22/23 fan-outs, answers ran 9k-27k characters because the questions asked for
+  inventories (no code dumps, 11-94 checked citations each), so a length cap would have
+  thrown away what was asked for. A 6-question `fanout.md` was 86k characters; read it
+  whole only when you need every answer.
 - **Default route is z.ai glm-5.4** (flat-rate Coding Plan) when `--model`/`--backend` are
   omitted; tag defaults to `subagent-fanout`. `-j` defaults to 4 and is capped at 4 on z.ai
   (5 until 2026-12-24). z.ai refuses past about 6 requests in flight, and the 6 are the
@@ -819,7 +825,7 @@ python3 "$SKILL/scripts/smith_agent.py" --explore ~/Developer/Foo --fanout q.txt
 - Keep using Claude's Agent tool when the job needs edits, a shell, judgment, or a chain of
   dependent steps. `gemini.py --batch` is still the tool for *one prompt over a known file list*.
 
-Probes: `python3 -B scripts/test_explore.py` (71 checks, a fake OpenAI server, no model
+Probes: `python3 -B scripts/test_explore.py` (75 checks, a fake OpenAI server, no model
 calls). Mutation-tested: dropping the stale-index check, the write refusal, or the
 empty-report rule each fails its own probe.
 
@@ -968,7 +974,8 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   before that shape is delegated again.
 - **Find the gaps — `python3 "$SKILL/scripts/gap_report.py"`.** The ledger only sees work that
   WAS delegated; it is structurally blind to work Claude did itself, which is where the gaps
-  are. This joins the ledger against `token_audit.json` (mined from Claude transcripts) and
+  are. This joins the ledger against the Claude transcripts, read on every run (until
+  2026-12-24 through `token_audit.json`, which went stale and measured other things), and
   splits the result two ways: **UNUSED** (Claude did it while a trusted route sat idle) and
   **MISROUTED** (delegated to a model the ledger scores badly at that shape). Standing
   measurement (unchanged 07-19 → 07-25): **web research 2% delegated** — 1,467 Claude calls
@@ -981,22 +988,25 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   ratio drift: fleet counts are ledger-lifetime, Claude counts a sliding 30d, so the
   percentage climbs on its own as a busy month ages out.)
   Ranked routes now live in "DEFAULT-TO-LOCAL routes" above. Run it monthly, on gym day, or whenever quota gets tight;
-  `--refresh` re-mines the transcripts first. Caveat it prints itself: tags only exist on runs
-  since 2026-07-18, so pre-tag history is recovered by per-shape heuristics.
-  **Corrected 2026-12-24, three ways.** (1) The screenshot and long-document rows are read
-  from the transcripts now (`claude_reads`), not the audit: the audit's figure for images is
-  each one's base64 LENGTH as if it were text (164.7M "characters", ~41M "tokens"), and its
-  figure for documents is every Read character, source code included (181M). Measured the same
-  day over 30 days: 778 images (at most ~3.7M context tokens: an image costs
-  ⌈w/28⌉ x ⌈h/28⌉ tokens, capped at 4,784) and 46 Reads of 30,000+ characters outside source
-  code and diffs (~478k tokens; the longest are listed so you can judge them: mostly Claude's
-  own plans and memory files). (2) Both sides of every ratio are the last 30 days; lifetime is
-  shown beside it. With lifetime on the fleet side, web research read 45% delegated; in the
-  same 30 days it is 4% (7 runs against 168 calls). (3) A head-to-head is a benchmark, not
-  fleet usage: its runs carry `h2h-MMDD` in `--purpose` and are excluded (the 12-18/19 one had
-  left 630 rows tagged long-digest and doc-format). The header says how old the audit is, warns
-  past 7 days, and a `--refresh` that fails says so (it used to go on with the old audit
-  without a word). Web research is the one row still counted by the audit.
+  There is no `--refresh` or `--audit` any more: both are refused. Caveat it prints itself:
+  tags only exist on runs since 2026-07-18, so pre-tag history is recovered by per-shape heuristics.
+  **Corrected 2026-12-24** (an audit of the audit, then an independent review of the fix).
+  (1) Every Claude-side count is read from the transcripts in one pass (`claude_side`, about
+  7 s), subagents' files included, each tool call once however many resumed files hold it. The
+  audit had given: for images, each one's base64 LENGTH as if it were text (164.7M
+  "characters", ~41M "tokens"); for documents, every Read character, source code included
+  (181M); for web research, only the tools in its top 40 (the Exa tools had dropped off) and
+  every transcript on disk. Measured 12-24 over 30 days: 509 web calls (358 by subagents),
+  810 images (at most ~3.9M context tokens: an image costs ⌈w/28⌉ x ⌈h/28⌉ tokens, capped at
+  4,784), 44 Reads of 30,000+ characters outside source code and diffs (~446k tokens; the
+  longest are listed so you can judge them: mostly Claude's own plans and memory files).
+  (2) Both sides of every ratio are the last 30 days AND the same unit, with lifetime beside
+  it: fleet images are image files (a tall one cut into 4 parts for the local model is one),
+  fleet documents are documents (a run given three `--file` is three). With lifetime on the
+  fleet side web research read 45% delegated; on the same 30 days it is 1%.
+  (3) A head-to-head is a benchmark, not fleet usage: a run whose `--purpose` STARTS with
+  `h2h-MMDD` is excluded (the 12-18/19 one had left 630 rows tagged long-digest and
+  doc-format). Name every head-to-head run that way, and tag it `gym-eval`.
 - **Fleet identity check:** `ollama pull` updates weights IN PLACE — a trusted model can
   silently become a different model. `python3 "$SKILL/scripts/fleet_check.py"` compares
   current digests vs the accepted baseline (`--accept` after a deliberate update + re-gate);

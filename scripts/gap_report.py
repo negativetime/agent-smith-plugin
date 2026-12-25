@@ -2,17 +2,18 @@
 """Where is the fleet NOT being used that it could be? — the offload gap report.
 
     python3 gap_report.py                 # the gap table + ranked actions
-    python3 gap_report.py --audit PATH    # a different token_audit.json
-    python3 gap_report.py --refresh       # re-run token_audit.py first
 
 The usage ledger (usage.jsonl) answers "what did the fleet do." It is
 structurally blind to the more useful question — "what did Claude do that the
 fleet should have done" — because work that was never delegated never reaches
-it. That half lives in the Claude transcripts. token_audit.py mines them into
-token_audit.json, which counts the web research row; the fan-out, screenshot and
-long-document rows are read from the transcripts directly (readonly_dispatches,
-claude_reads), because the audit measures something else for those: every Agent
-call, each image's base64 length, every Read character.
+it. That half lives in the Claude transcripts, and this reads it from them on
+every run (claude_side, readonly_dispatches): web calls, read-only Agent
+dispatches, images, and long Reads of documents, all in the last 30 days.
+
+Until 2026-12-24 the Claude side came from token_audit.json, a file another
+script wrote and this one trusted. It went stale without a word, and it
+measured other things: every Agent call, each image's base64 length, every Read
+character, and tool counts over every transcript on disk, not 30 days.
 
 This joins the two: per task shape, how much ran on Claude vs on the fleet, and
 what the fleet's measured trust for that shape currently is. Two distinct kinds
@@ -27,7 +28,6 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import time
 import sys
 from collections import Counter
@@ -36,33 +36,33 @@ import grades
 
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER = os.environ.get("SMITH_LEDGER") or os.path.join(SKILL, "data", "usage.jsonl")
-AUDIT = "/Users/joshualangberg/Python/docs/token_audit.json"
-AUDIT_SCRIPT = os.environ.get("SMITH_AUDIT_SCRIPT") or "/Users/joshualangberg/Python/docs/token_audit.py"
-#: Past this many days the audit's window has moved far enough that the report says so.
-AUDIT_STALE_DAYS = 7
 #: Where Claude Code keeps its transcripts (SMITH_TRANSCRIPTS: the tests point this at a tree).
 TRANSCRIPTS = os.environ.get("SMITH_TRANSCRIPTS") or os.path.expanduser("~/.claude/projects")
 
+#: A call to one of these is Claude doing web research itself.
+WEB_TOOLS = ("WebSearch", "WebFetch", "mcp__claude_ai_Exa__web_search_exa",
+             "mcp__claude_ai_Exa__web_fetch_exa")
+
 # Claude-side signals -> the offloadable shape they represent.
-#   tools:    token_audit tool_calls names that indicate this shape
-#   counter:  counted from the transcripts instead (readonly_dispatches, claude_reads)
+#   counter:  what is counted on Claude's side, from the transcripts (claude_side,
+#             readonly_dispatches), and so the unit the fleet's side is counted in too
 #   tag:      the ledger tag the fleet uses for the same shape
 #   route:    what it should be delegated to
 SHAPES = [
     {"name": "web research",
-     "tools": ["WebSearch", "WebFetch", "mcp__claude_ai_Exa__web_search_exa",
-               "mcp__claude_ai_Exa__web_fetch_exa"],
+     # Calls to WEB_TOOLS. Until 2026-12-24 from the audit's tool_calls, which cover every
+     # transcript on disk rather than 30 days.
+     "counter": "web",
      "tag": "research",
      "route": "gemini.py --search --tag research"},
     {"name": "screenshot / vision triage",
-     # Counted from transcripts (claude_reads), NOT the audit: until 2026-12-24 this row summed
+     # Counted from transcripts (claude_side), NOT the audit: until 2026-12-24 this row summed
      # the audit's "Read [images]", which is the base64 LENGTH of every image, as if it were
      # text: 164.7M "characters", ~41M "tokens", where five days of transcripts held 77 images.
      "counter": "images",
      "tag": "vision-prescreen",
      "route": "gemini.py --tag vision-prescreen --file shot.png (local qwen3-vl:4b)"},
     {"name": "read-only subagent fan-out",
-     "tools": ["Agent"],
      # Counted from transcripts with fanout_nudge.readonly_dispatch, NOT the audit's Agent
      # total: until 2026-12-20 all 204 Agent calls counted, 198 of them implementation agents
      # and reviews that --explore cannot take, so the row claimed ~1.63M tokens for ~6 calls.
@@ -240,16 +240,19 @@ def readonly_dispatches(days=30, root=None):
     return n
 
 
-def claude_reads(days=30, root=None, floor=LONG_READ_CHARS):
-    """What Claude took in itself that the fleet has a route for, from the last `days` of
+def claude_side(days=30, root=None, floor=LONG_READ_CHARS):
+    """What Claude did itself that the fleet has a route for, from the last `days` of
     transcripts (subagents' files included), in one pass and with no network:
 
+      web calls    calls to WEB_TOOLS.
       images       image blocks inside tool results: a screenshot Read, a browser capture.
       long reads   Read results of `floor`+ characters from a file that is neither source code
                    (CODE_EXT) nor the fleet's own output (FLEET_OUTPUT).
 
-    Returns {"images", "image_results", "long_reads", "long_read_chars", "top"}; `top` is the
-    five longest reads as (characters, path), for judging the row by eye.
+    Returns {"web_calls", "web_calls_sub", "images", "image_results", "long_reads",
+    "long_read_chars", "top"}: web_calls_sub is how many of the web calls a subagent made (they
+    run on a cheaper model than the main thread), and `top` is the five longest reads as
+    (characters, path), for judging the row by eye.
 
     Each tool call counts once however many files hold it (a resumed session copies its
     history into a new file). A Read whose call is not in the same file is skipped, so the
@@ -259,7 +262,8 @@ def claude_reads(days=30, root=None, floor=LONG_READ_CHARS):
     cut = time.time() - days * 86400
     cut_iso = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(cut))
     seen = set()
-    out = {"images": 0, "image_results": 0, "long_reads": 0, "long_read_chars": 0}
+    out = {"web_calls": 0, "web_calls_sub": 0, "images": 0, "image_results": 0,
+           "long_reads": 0, "long_read_chars": 0}
     longest = []
     for dirpath, _dirs, names in os.walk(root):
         for name in names:
@@ -270,12 +274,14 @@ def claude_reads(days=30, root=None, floor=LONG_READ_CHARS):
                 if os.path.getmtime(f) < cut:
                     continue
                 paths = {}                       # this file's Read calls: tool_use id -> path
+                is_sub = os.sep + "subagents" in dirpath     # a subagent's own transcript
                 with open(f, errors="ignore") as fh:
                     for line in fh:
                         # Cheap tests first: a result worth parsing holds an image or is at
-                        # least `floor` characters long, and a Read call names the tool.
-                        if not ('"Read"' in line or ('"tool_result"' in line and (
-                                '"image"' in line or len(line) >= floor))):
+                        # least `floor` characters long, and a call names its tool.
+                        if not ('"Read"' in line or '"WebSearch"' in line or '"WebFetch"' in line
+                                or "_exa" in line or ('"tool_result"' in line and (
+                                    '"image"' in line or len(line) >= floor))):
                             continue
                         try:
                             d = json.loads(line)
@@ -290,6 +296,12 @@ def claude_reads(days=30, root=None, floor=LONG_READ_CHARS):
                                 continue
                             if c.get("type") == "tool_use" and c.get("name") == "Read":
                                 paths[c.get("id")] = str((c.get("input") or {}).get("file_path") or "")
+                            elif c.get("type") == "tool_use" and c.get("name") in WEB_TOOLS:
+                                wid = c.get("id")
+                                if wid is None or wid not in seen:
+                                    out["web_calls"] += 1
+                                    out["web_calls_sub"] += is_sub
+                                seen.add(wid)
                             elif c.get("type") == "tool_result":
                                 tid, r = c.get("tool_use_id"), c.get("content")
                                 parts = r if isinstance(r, list) else []
@@ -325,33 +337,33 @@ def _mag(tokens):
     return f"~{tokens / 1e6:.1f}M" if tokens > 2e6 else f"~{tokens // 1000}k"
 
 
+def fleet_units(r, counter):
+    """How much one ledger row did, in the unit its shape's Claude side is counted in.
+
+    images      image FILES: a tall screenshot cut into parts for the local model is logged
+                with `images` = the number of parts, and is still one image; a --batch row
+                holds `batch` of them; a row from before `files` was written has only `images`.
+    long_reads  documents: a run given three --file is three, piped stdin is one.
+    web, readonly_agent   one run."""
+    files = r.get("files") or r.get("file_names")
+    n_files = len(files) if isinstance(files, list) else (files if isinstance(files, int) else 0)
+    if counter == "images":
+        return int(r.get("batch") or 0) or n_files or int(r.get("images") or 0)
+    if counter == "long_reads":
+        return int(r.get("batch") or 0) or n_files or 1
+    return 1
+
+
+def shape_rows(rows, tag):
+    """A shape's fleet rows: tagged with it, or from before tags and classed by what they carried."""
+    legacy = LEGACY.get(tag)
+    return [r for r in rows
+            if r.get("tag") == tag or (not r.get("tag") and legacy is not None and legacy(r))]
+
+
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--audit", default=AUDIT, help="path to token_audit.json")
-    ap.add_argument("--refresh", action="store_true", help="re-run token_audit.py first")
-    args = ap.parse_args()
-
-    if args.refresh:
-        # Say what happened either way. On 2026-12-24 the audit script could not write its
-        # file, exited 1, and this report went on with the old audit without a word.
-        if not os.path.isfile(AUDIT_SCRIPT):
-            print(f"⚠ --refresh: no token audit script at {AUDIT_SCRIPT}; not refreshed.",
-                  file=sys.stderr)
-        else:
-            print("refreshing token audit (reads all transcripts, ~1 min)...", file=sys.stderr)
-            done = subprocess.run([sys.executable, AUDIT_SCRIPT], capture_output=True, text=True)
-            if done.returncode != 0:
-                last = ((done.stderr or done.stdout or "").strip().splitlines() or ["no output"])[-1]
-                print(f"⚠ token audit refresh FAILED (exit {done.returncode}): {last[:300]}\n"
-                      f"  The report below uses the audit as it was.", file=sys.stderr)
-
-    if not os.path.isfile(args.audit):
-        print(f"No token audit at {args.audit}.\n"
-              f"Run: python3 {AUDIT_SCRIPT}   (then re-run this)")
-        return 1
-    audit = json.load(open(args.audit))
-    audit_days = (time.time() - os.path.getmtime(args.audit)) / 86400
-    calls = dict(audit.get("tool_calls") or [])
+    argparse.ArgumentParser(description="The offload gap report: Claude-side work vs "
+                                        "fleet-side work, by task shape.").parse_args()
 
     all_rows, grade_rows = load_ledger()
     # Benchmark runs are excluded from fleet-usage counts: an eval is not a
@@ -365,62 +377,49 @@ def main():
     # a busy month aged out.
     from datetime import datetime, timedelta
     since = (datetime.now() - timedelta(days=LIVE_DAYS)).isoformat(timespec="seconds")
-    recent = [r for r in rows if (r.get("ts") or "") >= since]
+    side = claude_side(LIVE_DAYS)
 
     print("OFFLOAD GAP — Claude-side work vs fleet-side work, by task shape")
     print("=" * 78)
     print(f"ledger: {len(rows)} delegated runs ({tagged} tagged)"
-          + (f", {len(bench)} gym-eval and head-to-head runs excluded" if bench else "")
-          + f"   audit: {args.audit} ({audit_days:.0f} days old)")
-    print(f"Both sides of a ratio are the last {LIVE_DAYS} days; the fleet's lifetime count is")
-    print("beside it. Web research is counted by the token audit, the other rows from the")
-    print("transcripts as they are now. Only runs since 2026-07-18 carry tags.")
-    if audit_days > AUDIT_STALE_DAYS:
-        print(f"⚠ The token audit is {audit_days:.0f} days old, so the web research row is that "
-              f"far behind. Re-run with --refresh.")
-    print()
+          + (f", {len(bench)} gym-eval and head-to-head runs excluded" if bench else ""))
+    print(f"Both sides of a ratio are the last {LIVE_DAYS} days and the same unit; the fleet's")
+    print("lifetime count is beside it. Claude's side is read from the transcripts as they are")
+    print("now. Only runs since 2026-07-18 carry tags.\n")
 
     actions = []
-    reads = None
     for s in SHAPES:
-        counter = s.get("counter")
-        tagged_n = by_tag.get(s["tag"], 0)
-        legacy_pred = LEGACY.get(s["tag"])
-        legacy_rows = [r for r in rows if not r.get("tag") and legacy_pred(r)] \
-            if legacy_pred else []
-        legacy_n = len(legacy_rows)
-        shape_recent = [r for r in recent if r.get("tag") == s["tag"]]
+        counter = s["counter"]
+        mine = shape_rows(rows, s["tag"])
+        tagged_n = sum(1 for r in mine if r.get("tag"))
+        legacy_n = len(mine) - tagged_n
+        fleet = sum(fleet_units(r, counter) for r in mine)
+        fleet_30 = sum(fleet_units(r, counter) for r in mine if (r.get("ts") or "") >= since)
         # all_rows on purpose: a gym eval is not fleet USAGE, but a verdict on one
         # is still graded evidence of how a model performs at that shape — often
         # better evidence than production review, since a hidden grader scored it.
         trust = trust_for(s["tag"], all_rows, grade_rows)
 
-        # Each side in the SAME unit, so every row has a ratio. `seen` is a second line under
-        # "Claude did" for the rows whose count needs looking at.
-        fleet_unit, fleet, fleet_30, seen = "run(s)", tagged_n + legacy_n, len(shape_recent), ""
-        at_most = ""
-        if counter in ("images", "long_reads") and reads is None:
-            reads = claude_reads()
+        # `seen` is a second line under "Claude did", for a count that needs looking at.
+        fleet_unit, seen, at_most = "run(s)", "", ""
         if counter == "images":
-            def n_images(rs):
-                return sum(int(r.get("images") or 0) for r in rs)
-            claude_val, claude_unit, short_unit = reads["images"], "images", "images"
+            claude_val, claude_unit, short_unit = side["images"], "images", "images"
             # An image in a tool result lands in context and is carried every turn after.
             est, est_kind = claude_val * EST_TOKENS_PER_IMAGE, "context"
             at_most = "at most "             # EST_TOKENS_PER_IMAGE is the cap, not a mean
             fleet_unit = "image(s)"
-            fleet_30 = n_images(shape_recent)
-            fleet = n_images(legacy_rows) + n_images(r for r in rows if r.get("tag") == s["tag"])
         elif counter == "long_reads":
-            claude_val, short_unit = reads["long_reads"], "long reads"
+            claude_val, short_unit = side["long_reads"], "long reads"
             claude_unit = (f"reads of {LONG_READ_CHARS:,}+ characters outside source code "
-                           f"({reads['long_read_chars']:,} chars)")
-            est, est_kind = reads["long_read_chars"] // CHARS_PER_TOKEN, "context"
-            seen = "longest: " + " · ".join(f"{n:,} {p}" for n, p in reads["top"])
+                           f"({side['long_read_chars']:,} chars)")
+            est, est_kind = side["long_read_chars"] // CHARS_PER_TOKEN, "context"
+            seen = "longest: " + " · ".join(f"{n:,} {p}" for n, p in side["top"])
+            fleet_unit = "document(s)"
         else:
-            claude_val = (readonly_dispatches() if counter == "readonly_agent"
-                          else sum(calls.get(t, 0) for t in s.get("tools", [])))
+            claude_val = readonly_dispatches() if counter == "readonly_agent" else side["web_calls"]
             claude_unit = short_unit = "calls"
+            if counter == "web" and side["web_calls_sub"]:
+                claude_unit = f"calls ({side['web_calls_sub']} by subagents)"
             est, est_kind = claude_val * EST_OUT_TOKENS_PER_CALL.get(s["name"], 1000), "out"
         if not claude_val and not fleet:
             continue
@@ -476,7 +475,6 @@ def main():
     if untracked:
         print(f"\n  fleet shapes with no Claude-side signal mapped "
               f"(can't compute a gap for these): {', '.join(sorted(untracked))}")
-    print("\n  Re-run after a token audit refresh: gap_report.py --refresh")
     return 0
 
 

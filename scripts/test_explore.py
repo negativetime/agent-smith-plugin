@@ -159,6 +159,19 @@ check(lead("plain one line") == "plain one line" and lead("# T\n\nshort.\n\nalso
 long_lead = lead("word " * 400, limit=100) or ""
 check(len(long_lead) <= 102 and long_lead.endswith(" …") and not long_lead[:-2].endswith("wor"),
       f"U11 a long opening is cut at a word boundary and marked ({len(long_lead)})")
+# Code in an opening keeps its shape, and a cut never leaves a fence open (review 12-24: the
+# first line after a blank line lost its indent, and an open fence swallowed the rest of the brief).
+got = lead("The answer is below.\n\n```python\ndef f():\n\n    return 1\n```\n\nThat is all.") or ""
+check("\n    return 1\n```" in got and got.count("```") == 2,
+      f"U11 code in the lead keeps its indentation ({got[-40:]!r})")
+got = lead("Short intro.\n\n```python\n" + "x = 1\n\n" * 300 + "```\n\nAfter.", limit=300) or ""
+check(got.count("```") % 2 == 0 and got.rstrip().endswith("```") and len(got) <= 310,
+      f"U11 a lead cut inside a code fence closes it ({got[-30:]!r})")
+got = lead("Intro.\n\n```\na\n\nb\n```\n\n" + PARA) or ""
+check(got.count("```") == 2, "U11 a fence that is not cut is left as it is")
+got = lead("i" * 190 + "\n\n```python\na = 1\n\nz = 26\n```\n\nAfter.") or ""
+check("z = 26\n```" in got and got.count("```") == 2,
+      f"U11 the lead never stops inside an open fence, however long it already is ({got[-30:]!r})")
 listy = lead("Members:\n\n" + "".join(f"- item number {i} of the list\n" for i in range(80)), limit=300) or ""
 check(listy.endswith(" …") and listy[:-2].rstrip().endswith("of the list") and len(listy) <= 302,
       f"U11 a long list is cut at the end of a line ({listy[-40:]!r})")

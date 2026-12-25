@@ -1077,22 +1077,25 @@ def report_lead(report, limit=BRIEF_LEAD_MAX, floor=BRIEF_LEAD_MIN):
     """The opening of an explore report, in the agent's own words: whole blocks from the first
     line that is not a title until there are `floor` characters. A first block that is only a
     label ("**Direct answer**"), ends in a colon, or is a heading takes the next block with it
-    (all three came back on the first live run). Past `limit` it is cut at the end of a line,
-    else of a word. SYSTEM_EXPLORE asks for the direct answer first, so this is that answer;
-    no second model summarises anything."""
+    (all three came back on the first live run), and it never stops inside a code fence. Past
+    `limit` it is cut at the end of a line, else of a word, and a fence the cut left open is
+    closed. SYSTEM_EXPLORE asks for the direct answer first, so this is that answer; no second
+    model summarises anything."""
     lines = (report or "").strip().splitlines()
     while lines and (not lines[0].strip() or lines[0].lstrip().startswith("#")):
         lines.pop(0)
-    taken = []
+    taken, fences = [], 0
     for block in re.split(r"\n[ \t]*\n", "\n".join(lines)):
-        block = block.strip()
-        if not block:
+        block = block.strip("\n").rstrip()         # keep a first line's indent: it may be code
+        if not block.strip():
             continue
         taken.append(block)
+        fences += block.count("```")
         size = sum(len(b) for b in taken) + 2 * (len(taken) - 1)
-        if size >= floor and not block.endswith(":") and not block.startswith("#"):
-            break
-    while taken and taken[-1].startswith("#"):
+        if size >= floor and fences % 2 == 0 and not block.endswith(":") \
+                and not block.lstrip().startswith("#"):
+            break                                 # never stop inside an open code fence
+    while taken and taken[-1].lstrip().startswith("#"):
         taken.pop()                       # never end on a heading with nothing under it
     lead = "\n\n".join(taken)
     if len(lead) > limit:
@@ -1100,6 +1103,8 @@ def report_lead(report, limit=BRIEF_LEAD_MAX, floor=BRIEF_LEAD_MIN):
         nl, sp = cut.rfind("\n"), cut.rfind(" ")
         pos = nl if nl >= limit // 2 else sp if sp >= limit // 2 else limit
         lead = cut[:pos].rstrip() + " …"
+    if lead.count("```") % 2:
+        lead += "\n```"                   # a cut inside a fence must not swallow the brief's rest
     return lead
 
 
@@ -1238,10 +1243,11 @@ def run_fanout(args, ap):
              f"{round(time.time() - t0)}s. Each answer is a fleet DRAFT: check the "
              f"load-bearing citations before acting on it. The opening of each answer, alone: "
              f"{os.path.basename(brief)}.\n\n"]
-    # The brief: each answer's OWN opening (the agent leads with its direct answer), the
-    # question without the preamble all of them share, and where the whole answer is. Answers
-    # run 9k-27k characters because the questions ask for inventories (12-22/23: no code
-    # dumps, 11-94 checked citations each), so nothing is cut and no model summarises again.
+    # The brief: each answer's OWN opening (the agent leads with its direct answer; up to
+    # BRIEF_LEAD_MAX characters), up to 300 characters of the question without the preamble
+    # all of them share, and where the whole answer is. Answers run 9k-27k characters because
+    # the questions ask for inventories (12-22/23: no code dumps, 11-94 checked citations
+    # each), so the answers themselves are never cut and no model summarises them again.
     pre = shared_opening(questions)
     short, reports = [], []
     for name, q, res in zip(names, questions, results):

@@ -61,6 +61,8 @@ spec.loader.exec_module(gemini)
 QWEN4 = "qwen4-smith:35b-a3b"
 OLLAMA_OK = {"model": QWEN4, "message": {"role": "assistant", "content": "PONG"},
              "done": True, "prompt_eval_count": 1, "eval_count": 1}
+GEMINI_OK = {"candidates": [{"content": {"parts": [{"text": "PONG"}]}, "finishReason": "STOP"}],
+             "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1}}
 ZAI_OK = {"model": "glm-5.4", "choices": [{"message": {"content": "PONG"},
                                            "finish_reason": "stop"}],
           "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
@@ -88,6 +90,8 @@ def run(argv, prompt, cwd=None):
         url = req.full_url
         body = json.loads(req.data.decode()) if req.data else {}
         sent.append((url, body))
+        if "generativelanguage" in url:
+            return _Resp(GEMINI_OK)
         return _Resp(OLLAMA_OK if "11434" in url else ZAI_OK)
 
     real, here = urllib.request.urlopen, os.getcwd()
@@ -347,7 +351,20 @@ check("hold on: an explicit --backend gemini-cli still runs, behind a warning",
 code, sent, err = run(["--tag", "long-digest"], "x" * 1_000)
 check("hold on: a call that never goes near Gemini says nothing about it",
       where(sent) == f"local {QWEN4}" and "held until" not in err, where(sent))
+# The warning is printed where the request is made (found in review 12-24: printed at routing
+# time, it told a call that was then refused that it "still runs").
+code, sent, err = run(["--tag", "smoke", "--think", "low"], "x")       # Gemini takes no --think
+check("hold on: a call refused before any Gemini request is not told it still runs",
+      code == 2 and not sent and "held until" not in err, f"exit {code}, {where(sent)}")
+os.environ["GEMINI_API_KEY"] = "test-key"
+code, sent, err = run(["--tag", "smoke"], "hello")                     # no table routes this tag
+check("hold on: a tag no table routes still reaches the Gemini API, behind the warning",
+      any("generativelanguage" in u for u, _ in sent) and "WARNING" in err
+      and "held until 2999-01-01" in err, f"exit {code}, {[u[:40] for u, _ in sent]}")
 os.environ["SMITH_GEMINI_HOLD_UNTIL"] = "off"
+code, sent, err = run(["--tag", "smoke"], "hello")
+check("hold off: the same call runs with no warning",
+      any("generativelanguage" in u for u, _ in sent) and "held until" not in err, f"exit {code}")
 cli_reset()
 code, sent, err = run(["--tag", "long-digest", "--backend", "gemini-cli"], "x" * 1_000)
 check("hold off: an explicit --backend gemini-cli runs with no warning",

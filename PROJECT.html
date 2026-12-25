@@ -65,7 +65,7 @@ a{color:var(--ac)}
 <ol>
 <li><strong>Tag every call — ENFORCED IN CODE since 2026-07-28.</strong> <code>gemini.py</code> exits 2 on a missing <code>--tag</code> before spending anything. Shapes: <code>research</code>, <code>doc-format</code>, <code>classify</code>, <code>vision-prescreen</code>, <code>long-digest</code>, <code>copy-draft</code>, <code>code-draft</code>, <code>translate</code>, <code>subagent-fanout</code>, plus <code>smoke</code> for throwaway routing checks. Add <code>--purpose "..."</code> when the first prompt line is a poor title. <code>smith_agent.py</code> and <code>transcribe.py</code> had NO tag flag at all until this date — their runs were structurally untaggable; both now default sensibly.</li>
 <li><strong>Verdict after review</strong> — <code>verdict.py good|bad|stale "why" --tag SHAPE --model M [--evidence FILE]</code>. <code>--evidence</code> (2026-11-07) copies the proof behind a grade into <code>data/evidence/</code> with its sha256; <code>verdict.py audit</code> re-checks them all. Feeds hebbian routing weights: streak 5 = light review, 10 = spot-check. One bad resets it. Use <code>--ts</code> for precision; <code>--model</code> silently targets the most recent run of that name, which has already misfiled one verdict. <code>stale</code> = the output no longer exists to judge; clears the queue without counting as good or bad. Every run now prints a <code>[review] N runs awaiting verdict</code> line to stderr.</li>
-<li><strong>Find gaps</strong> — <code>gap_report.py</code> monthly, on gym day, or when quota is tight. <code>--refresh</code> re-mines transcripts.</li>
+<li><strong>Find gaps</strong> — <code>gap_report.py</code> monthly, on gym day, or when quota is tight. It reads the transcripts itself on every run (no <code>--refresh</code> since 2026-12-24).</li>
 <li><strong>Every bad verdict becomes an agent-gym task</strong> before that shape is delegated again.</li>
 </ol>
 <h2>3 · Current status</h2>
@@ -74,7 +74,7 @@ a{color:var(--ac)}
 <tbody>
 <tr><td>Ledger purpose logging</td><td>SHIPPED 2026-07-18 — <code>purpose</code>, <code>tag</code>, <code>project</code>, filenames on every record</td></tr>
 <tr><td>Review queue</td><td>SHIPPED 2026-07-18 — <code>usage_report.py --unreviewed</code>, 806 unusable rows down to 13 actionable</td></tr>
-<tr><td>Gap report</td><td>SHIPPED 2026-07-19 — joins ledger against <code>token_audit.json</code>. CORRECTED 2026-12-24 — images and long documents are counted from the transcripts (<code>claude_reads</code>): 778 images and 46 long non-code reads in 30 days, where the audit had claimed ~41M and ~45M tokens; every ratio compares the same 30 days on both sides; head-to-head runs (<code>h2h-MMDD</code> in the purpose) are benchmarks, not usage</td></tr>
+<tr><td>Gap report</td><td>SHIPPED 2026-07-19 — joined the ledger against <code>token_audit.json</code>. CORRECTED 2026-12-24 — every Claude-side count is read from the transcripts on each run (<code>claude_side</code>): 509 web calls, 810 images and 44 long non-code reads in 30 days, where the audit had claimed ~41M and ~45M tokens for the last two and missed the Exa tools. Every ratio compares the same 30 days and the same unit on both sides (web research: 1%, not 45%); a run whose purpose starts <code>h2h-MMDD</code> is a benchmark, not usage</td></tr>
 <tr><td>Witness comparator, Python</td><td>FIXED 2026-07-19 — stdlib <code>ast</code>, was exact-match on code</td></tr>
 <tr><td>Witness comparator, other langs</td><td>FIXED 2026-07-20 — optional tree-sitter, 12/12 cases correct</td></tr>
 <tr><td>Benchmark vs production split</td><td>SHIPPED 2026-07-20 — gym evals no longer counted as delegation</td></tr>
@@ -92,7 +92,7 @@ a{color:var(--ac)}
 <tr><td>smith_agent.py cloud auth</td><td>FIXED 2026-07-28 — <code>chat_openai()</code> hardcoded <code>Bearer local</code>, no way to pass a real key; also had the same <code>/v1/</code> path bug as agent-gym</td></tr>
 <tr><td>Gemini hold</td><td>SHIPPED 2026-12-24 — <code>gemini_hold()</code> in <code>gemini.py</code>, until 2027-01-01 (Josh 12-23: the lanes sit under a $20 a month cap and were used up; the CLI then hung). A long-digest spill skips the CLI, <code>--cascade</code> skips T3, a call that names Gemini runs behind a warning. <code>SMITH_GEMINI_HOLD_UNTIL</code> moves or lifts it</td></tr>
 <tr><td>Fan-out under z.ai's cap</td><td>FIXED 2026-12-24 — the cap of about 6 requests in flight is the account's (measured: 5 at once, 1 refused, with another session's pipeline running). <code>ZAI_MAX_JOBS</code> 5 to 4, a refused request waits about 165 s with jitter, and a question that still dies on a 429 is asked again alone (<code>retried</code>)</td></tr>
-<tr><td>Fan-out brief</td><td>SHIPPED 2026-12-24 — <code>fanout-brief.md</code>: each answer's own opening, its path and size. No cap and no second summary: the long answers were asked-for inventories (9k-27k characters, 11-94 checked citations each)</td></tr>
+<tr><td>Fan-out brief</td><td>SHIPPED 2026-12-24 — <code>fanout-brief.md</code>: each answer's own opening, its path and size. The answers themselves are never cut and no second model summarises them (they were asked-for inventories: 9k-27k characters, 11-94 checked citations each); the brief shows up to 700 characters of each opening</td></tr>
 </tbody>
 </table>
 <div class="card"><strong>The queue burn-down, 2026-07-28 — 59 → 22.</strong> Working it exposed why it existed: the loop demanded a verdict on every run while <code>gemini.py</code> <strong>stored no output to judge</strong>. 17 runs had aged into permanently ungradeable (deleted scratchpad workdirs, outputs consumed in-conversation). Fixed going forward by archiving every output; the historical 17 are marked <code>stale</code> rather than fake-graded. <strong>The headline stat was also lying:</strong> "858 unreviewed" pooled 800 pre-2026-07-18 rows with no stored purpose and 7 <code>say hi</code> routing checks with a real queue of 58. A metric nobody trusts is worse than no metric.</div>
@@ -179,7 +179,7 @@ python3 "$SKILL/scripts/verdict.py" stale "workdir gone, nothing survives to gra
 ls "$SKILL/data/outputs/$(date +%F)/"       # SMITH_NO_ARCHIVE=1 opts a run out
 
 # where is the fleet NOT being used
-python3 "$SKILL/scripts/gap_report.py"            # --refresh re-mines transcripts
+python3 "$SKILL/scripts/gap_report.py"            # reads the transcripts itself, every run
 
 # fleet identity after any ollama pull
 python3 "$SKILL/scripts/fleet_check.py"

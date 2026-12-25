@@ -70,10 +70,9 @@ with tempfile.TemporaryDirectory() as d:
     check(m and (int(m[1]), int(m[2])) == (1, 2), f"usage_report routing weights 1 good 2 bad: {m and m[0]}")
     check("verified: 1 good, 3 bad grades" in out, "usage_report verified line counts every grade")
 
-    audit = os.path.join(d, "audit.json")
-    json.dump({"tool_calls": [["WebSearch", 3]], "tool_result_chars": []}, open(audit, "w"))
-    out = subprocess.run([sys.executable, "-B", os.path.join(_HERE, "gap_report.py"), "--audit", audit],
-                         env=env, capture_output=True, text=True).stdout
+    # No transcripts are needed for the trust line: an empty tree keeps this off the real ones.
+    out = subprocess.run([sys.executable, "-B", os.path.join(_HERE, "gap_report.py")],
+                         env=dict(env, SMITH_TRANSCRIPTS=d), capture_output=True, text=True).stdout
     check("m1 1g/2b" in out, "gap_report trust agrees with usage_report: m1 1g/2b")
 
     # The mirror: same-second grades both kept, an old-schema mirror rebuilt, inserts idempotent.
