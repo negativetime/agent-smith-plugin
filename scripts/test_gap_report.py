@@ -111,5 +111,142 @@ if hasattr(G, "readonly_dispatches"):
 else:
     check("fan-out row counts the 2 read-only questions of 5 Agent calls", "no readonly_dispatches", 2)
 
+# 7. The screenshot and long-document rows count what Claude actually took in (2026-12-24).
+# Until then both came from token_audit.json: every Read character, code included (181M
+# claimed in 30 days), and each image's base64 LENGTH as if it were text (164.7M "characters",
+# ~41M "tokens"; an image costs at most 4,784 tokens whatever its file size). Read from real
+# transcripts the same five days held 77 images and 15 long non-code reads.
+import json as _j
+import subprocess as _sp
+import tempfile as _t
+import time as _time
+from datetime import timedelta as _td
+
+tx = _t.mkdtemp(prefix="gap-reads-")
+os.makedirs(os.path.join(tx, "proj", "sess", "subagents"))
+
+
+def _use(tid, name, path=None):
+    return {"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": tid, "name": name,
+         "input": {"file_path": path} if path else {"command": "cat big.log"}}]}}
+
+
+def _res(tid, text=None, images=0):
+    content = ([{"type": "text", "text": text}] if text is not None else []) + [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                     "data": "A" * 200_000}} for _ in range(images)]
+    return {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": tid, "content": content}]}}
+
+
+FLEET_OUT = "/Users/x/.claude/skills/agent-smith/data/outputs/2026-12-23/fanout-1/fanout.md"
+main_lines = [
+    _use("r1", "Read", "/x/notes.md"), _res("r1", "n" * 40_000),          # a long document
+    _use("r2", "Read", "/x/Big.cpp"), _res("r2", "c" * 50_000),           # source code: not a digest
+    _use("r3", "Read", "/x/small.md"), _res("r3", "s" * 5_000),           # short
+    _use("r4", "Read", FLEET_OUT), _res("r4", "f" * 45_000),              # the fleet's own answer
+    _use("r5", "Read", "/x/shot.png"), _res("r5", images=1),              # one screenshot
+    _use("s1", "mcp__browser__screenshot"), _res("s1", "two views", images=2),
+    _use("b1", "Bash"), _res("b1", "b" * 60_000),                         # not a Read
+    _use("d1", "Read", "/x/review.diff"), _res("d1", "d" * 50_000),       # a diff is code too
+]
+with open(os.path.join(tx, "proj", "sess.jsonl"), "w") as f:
+    f.write("".join(_j.dumps(d) + "\n" for d in main_lines))
+with open(os.path.join(tx, "proj", "resumed.jsonl"), "w") as f:           # a resumed session
+    f.write("".join(_j.dumps(d) + "\n" for d in main_lines[:2] + main_lines[8:10]))  # copies r1, r5
+with open(os.path.join(tx, "proj", "sess", "subagents", "agent-1.jsonl"), "w") as f:
+    f.write(_j.dumps(_use("a1", "Read", "/x/build.log")) + "\n"
+            + _j.dumps(_res("a1", "l" * 31_000)) + "\n")
+old = os.path.join(tx, "proj", "old.jsonl")
+with open(old, "w") as f:
+    f.write(_j.dumps(_use("o1", "Read", "/x/ancient.md")) + "\n"
+            + _j.dumps(_res("o1", "o" * 90_000)) + "\n")
+os.utime(old, (_time.time() - 40 * 86400,) * 2)
+
+if hasattr(G, "claude_reads"):
+    got = G.claude_reads(30, tx)
+    check("long reads: the document and the subagent's log; not code, a diff, short, fleet "
+          "output, Bash, a resumed copy or a 40-day-old file", (got.get("long_reads"),
+                                                       got.get("long_read_chars")), (2, 71_000))
+    check("the longest reads are listed for judging by eye",
+          (got.get("top") or [None])[0], (40_000, "/x/notes.md"))
+    check("images: 3 in 2 tool results, a resumed copy counted once",
+          (got.get("images"), got.get("image_results")), (3, 2))
+else:
+    check("gap_report has claude_reads", "missing", "present")
+
+# 8. A head-to-head is a benchmark, not delegated work: its runs carry "h2h-MMDD" in purpose
+# (630 rows on 12-18/19 would otherwise read as fleet long-digest and doc-format usage).
+check("a head-to-head run is a benchmark",
+      G.is_benchmark({"tag": "long-digest", "purpose": "h2h-1218 glm long-digest d01"}), True)
+check("a real digest is not", G.is_benchmark({"tag": "long-digest", "purpose": "h2h notes for Josh"}), False)
+
+# 9. The whole report on that tree: both sides count the same 30 days, in the same unit.
+now = datetime.now()
+
+
+def ago(days):
+    return (now - _td(days=days)).isoformat(timespec="seconds")
+
+
+led = os.path.join(tx, "usage.jsonl")
+with open(led, "w") as f:
+    for row in [
+        {"ts": ago(2), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b", "images": 1},
+        {"ts": ago(200), "script": "gemini", "tag": "vision-prescreen", "model": "qwen3-vl:4b", "images": 5},
+        {"ts": ago(3), "script": "gemini", "tag": "long-digest", "model": "qwen4-smith:35b-a3b"},
+        {"ts": ago(3), "script": "gemini", "tag": "long-digest", "model": "glm-5.4"},
+        {"ts": ago(5), "script": "gemini", "tag": "long-digest", "model": "glm-5.4",
+         "purpose": "h2h-1218 glm long-digest d07"},
+        {"ts": ago(90), "script": "gemini", "tag": "long-digest", "model": "glm-5.3"},
+    ]:
+        f.write(_j.dumps(row) + "\n")
+audit = os.path.join(tx, "audit.json")
+with open(audit, "w") as f:
+    _j.dump({"tool_calls": [["WebSearch", 4]], "tool_result_chars": [["Read", 181_300_000],
+                                                                     ["Read [images]", 164_700_000]]}, f)
+os.utime(audit, (_time.time() - 10 * 86400,) * 2)
+p = _sp.run([sys.executable, "-B", SRC, "--audit", audit], capture_output=True, text=True,
+            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx), timeout=120)
+out = p.stdout
+
+
+def row(name):
+    """The printed lines of one shape's block."""
+    part = out.split("── " + name, 1)
+    return part[1].split("──", 1)[0] if len(part) == 2 else ""
+
+
+shot, doc = row("screenshot / vision triage"), row("long-document digest")
+check("screenshot row counts images, never characters, and calls its estimate a ceiling",
+      ("3 images" in shot, "M chars" in shot, "at most ~14k" in shot), (True, False, True))
+check("screenshot row: 1 fleet image in 30 days against 3 on Claude is 25%",
+      ("1 image" in shot and "6 lifetime" in shot, "25%" in shot), (True, True))
+check("long-document row counts the 2 long reads and their size",
+      ("2 reads" in doc, "71,000" in doc, "181" in doc), (True, True, False))
+check("long-document row: 2 fleet runs in 30 days (the head-to-head and the old run are not "
+      "among them) is 50%", ("2 run(s) in the last 30 days" in doc, "50%" in doc), (True, True))
+check("long-document row lists the longest read", "/x/notes.md" in doc, True)
+check("a 10-day-old audit is called out, with its age",
+      ("10 days old" in out, "--refresh" in out), (True, True))
+
+# 10. --refresh that fails says so (found 12-24: the audit script could not write its file,
+# exited 1, and the report went on with the old audit without a word).
+stub = os.path.join(tx, "audit_stub.py")
+with open(stub, "w") as f:
+    f.write("import sys\nprint('PermissionError: cannot write token_audit.json', file=sys.stderr)\nsys.exit(3)\n")
+p = _sp.run([sys.executable, "-B", SRC, "--audit", audit, "--refresh"], capture_output=True,
+            text=True, timeout=120,
+            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx, SMITH_AUDIT_SCRIPT=stub))
+check("a failed --refresh is reported, with its exit code and last line",
+      ("refresh FAILED (exit 3)" in p.stderr, "cannot write token_audit.json" in p.stderr), (True, True))
+check("...and the report still prints, on the old audit, saying how old", "10 days old" in p.stdout, True)
+p = _sp.run([sys.executable, "-B", SRC, "--audit", audit, "--refresh"], capture_output=True,
+            text=True, timeout=120,
+            env=dict(os.environ, SMITH_LEDGER=led, SMITH_TRANSCRIPTS=tx,
+                     SMITH_AUDIT_SCRIPT=os.path.join(tx, "no-such-script.py")))
+check("--refresh with no audit script says nothing was refreshed", "not refreshed" in p.stderr, True)
+
 print("\nALL PASS" if not fails else f"\n{fails} FAILED")
 sys.exit(1 if fails else 0)

@@ -982,8 +982,21 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   percentage climbs on its own as a busy month ages out.)
   Ranked routes now live in "DEFAULT-TO-LOCAL routes" above. Run it monthly, on gym day, or whenever quota gets tight;
   `--refresh` re-mines the transcripts first. Caveat it prints itself: tags only exist on runs
-  since 2026-07-18, so pre-tag history is recovered by per-shape heuristics and ratios read as
-  a floor.
+  since 2026-07-18, so pre-tag history is recovered by per-shape heuristics.
+  **Corrected 2026-12-24, three ways.** (1) The screenshot and long-document rows are read
+  from the transcripts now (`claude_reads`), not the audit: the audit's figure for images is
+  each one's base64 LENGTH as if it were text (164.7M "characters", ~41M "tokens"), and its
+  figure for documents is every Read character, source code included (181M). Measured the same
+  day over 30 days: 778 images (at most ~3.7M context tokens: an image costs
+  ⌈w/28⌉ x ⌈h/28⌉ tokens, capped at 4,784) and 46 Reads of 30,000+ characters outside source
+  code and diffs (~478k tokens; the longest are listed so you can judge them: mostly Claude's
+  own plans and memory files). (2) Both sides of every ratio are the last 30 days; lifetime is
+  shown beside it. With lifetime on the fleet side, web research read 45% delegated; in the
+  same 30 days it is 4% (7 runs against 168 calls). (3) A head-to-head is a benchmark, not
+  fleet usage: its runs carry `h2h-MMDD` in `--purpose` and are excluded (the 12-18/19 one had
+  left 630 rows tagged long-digest and doc-format). The header says how old the audit is, warns
+  past 7 days, and a `--refresh` that fails says so (it used to go on with the old audit
+  without a word). Web research is the one row still counted by the audit.
 - **Fleet identity check:** `ollama pull` updates weights IN PLACE — a trusted model can
   silently become a different model. `python3 "$SKILL/scripts/fleet_check.py"` compares
   current digests vs the accepted baseline (`--accept` after a deliberate update + re-gate);
