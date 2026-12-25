@@ -12,6 +12,16 @@ Design constraints (Josh has ADHD — nudges must be sparse and actionable):
     are legitimately faster inline. A BURST is what signals real research.
   * Say the specific command, not "consider delegating".
 
+REWRITTEN 2026-12-24 (Josh: "Use Ollama Cloud for web", then "do these next: subagent
+searches"). Measured that day over 30 days: 509 web calls on Claude against 7 fleet runs, and
+the nudge HAD reached subagents all along (its text is in their transcripts about 200 times).
+It was ignored because it was true: it pointed at z.ai GLM (5 to 6 of 20 on release
+questions) and offered Gemini, now out. The route is now Ollama Cloud's own web search plus
+gpt-oss:120b-cloud (20 of 20, 2 to 4 s), so the text says that, and it speaks on the FIRST
+search and every second one after, since one fleet call replaces the search and the reading.
+Still never blocks: the route is one search and one answer, and a question that needs
+several searches or a page read closely is rightly Claude's.
+
 Never allowed to break a tool call: any failure exits 0 silently.
 """
 import json
@@ -20,9 +30,9 @@ import sys
 import time
 
 # Quiet for this many WebSearch calls per session, then nudge on each Nth after.
-QUIET_BEFORE = int(os.environ.get("SMITH_NUDGE_AFTER", "3"))
-REPEAT_EVERY = max(1, int(os.environ.get("SMITH_NUDGE_EVERY", "4")))
-STATE_DIR = "/tmp/agent-smith-nudge"
+QUIET_BEFORE = int(os.environ.get("SMITH_NUDGE_AFTER", "1"))
+REPEAT_EVERY = max(1, int(os.environ.get("SMITH_NUDGE_EVERY", "2")))
+STATE_DIR = os.environ.get("SMITH_NUDGE_STATE_DIR") or "/tmp/agent-smith-nudge"
 
 
 def main():
@@ -59,14 +69,15 @@ def main():
         pass
 
     msg = (
-        f"[agent-smith] WebSearch #{n} this session. Grounded research can run on the "
-        f"fleet at no Claude-token cost:\n"
-        f'  python3 ~/.claude/skills/agent-smith/scripts/gemini.py --search --tag research "{query}"\n'
-        f"That goes to z.ai GLM + web_search (Josh's cost call, 2026-08-31, reaffirmed "
-        f"12-18). Its failure mode is stale facts with real citations: re-verify every "
-        f"version, date and 'latest X' claim. For a correctness-critical answer that is "
-        f"hard to re-verify, add --model pro (Gemini). Then verdict.py good|bad --tag research. "
-        f"Ignore this if you need the answer inline right now — it is a nudge, not a rule."
+        f"[agent-smith] WebSearch #{n} this session. A factual lookup (a version, a date, a "
+        f"price, what a doc says, what changed in X) is answered by the fleet in 2 to 4 seconds "
+        f"at no Claude-token cost, search and reading included:\n"
+        f'  python3 ~/.claude/skills/agent-smith/scripts/gemini.py --tag research "{query}" < /dev/null\n'
+        f"It runs ollama.com's web search and has gpt-oss:120b-cloud answer from the pages "
+        f"(20 of 20 on the 2026-12-24 release questions); the URLs it read are the 'source:' "
+        f"lines it prints. One search, one answer: keep searching yourself when the question "
+        f"needs several searches or a page read closely. Then verdict.py good|bad --tag research. "
+        f"This applies to subagents too. A nudge, not a rule: this search still runs."
     )
     print(json.dumps({
         "hookSpecificOutput": {

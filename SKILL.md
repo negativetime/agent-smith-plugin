@@ -965,9 +965,8 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   input` once and keeps waiting (`SMITH_STDIN_WAIT_NOTICE=N` changes the 10). Probes:
   `python3 -B scripts/test_stdin_wait.py`.
 - **The WebSearch nudge (2026-07-28).** `scripts/research_nudge.py` is a non-blocking
-  `PreToolUse` hook on `WebSearch` (wired in `~/.claude/settings.json`). It stays quiet for
-  the first 2 searches of a session, then prints the exact `--search --tag research` command
-  on the 3rd and every 4th after. Tunable via `SMITH_NUDGE_AFTER` / `SMITH_NUDGE_EVERY`.
+  `PreToolUse` hook on `WebSearch` (wired in `~/.claude/settings.json`). Since 2026-12-24 it speaks on the 1st search of a
+  session and every 2nd after, in subagents too, and gives the Ollama Cloud research command (its old text pointed at z.ai and Gemini, and was ignored about 270 times in 30 days). Tunable via `SMITH_NUDGE_AFTER` / `SMITH_NUDGE_EVERY`.
   Verified live: `hookSpecificOutput.additionalContext` DOES reach Claude on `PreToolUse`
   (the docs are ambiguous; this was tested, not assumed) and the search still runs.
 - **The doc-write nudge (2026-11-28).** `scripts/doc_nudge.py`, a `PreToolUse` hook on `Write`:
