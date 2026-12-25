@@ -35,12 +35,20 @@ REPEAT_EVERY = max(1, int(os.environ.get("SMITH_NUDGE_EVERY", "2")))
 STATE_DIR = os.environ.get("SMITH_NUDGE_STATE_DIR") or "/tmp/agent-smith-nudge"
 
 
+#: Every tool Claude does web work with, the same four gap_report.py counts (2026-12-24, Josh:
+#: "wire the nudge to WebFetch and Exa too"): of 509 web calls in 30 days about 230 were these
+#: three. One count a session across all four.
+WEB_TOOLS = ("WebSearch", "WebFetch", "mcp__claude_ai_Exa__web_search_exa",
+             "mcp__claude_ai_Exa__web_fetch_exa")
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
     except Exception:
         return 0
-    if payload.get("tool_name") != "WebSearch":
+    tool = str(payload.get("tool_name") or "")
+    if tool not in WEB_TOOLS:
         return 0
 
     session = str(payload.get("session_id") or "nosession").replace("/", "_")[:80]
@@ -64,19 +72,22 @@ def main():
 
     query = ""
     try:
-        query = str((payload.get("tool_input") or {}).get("query") or "")[:120]
+        ti = payload.get("tool_input") or {}
+        # A search has a query. A fetch has the question it wants answered from the page.
+        query = str(ti.get("query") or ti.get("prompt") or "")[:160].replace('"', "'")
     except Exception:
         pass
 
     msg = (
-        f"[agent-smith] WebSearch #{n} this session. A factual lookup (a version, a date, a "
+        f"[agent-smith] Web call #{n} this session ({tool.rsplit('__', 1)[-1]}). A factual lookup (a version, a date, a "
         f"price, what a doc says, what changed in X) is answered by the fleet in 2 to 4 seconds "
         f"at no Claude-token cost, search and reading included:\n"
         f'  python3 ~/.claude/skills/agent-smith/scripts/gemini.py --tag research "{query}" < /dev/null\n'
         f"It runs ollama.com's web search and has gpt-oss:120b-cloud answer from the pages "
         f"(20 of 20 on the 2026-12-24 release questions); the URLs it read are the 'source:' "
-        f"lines it prints. One search, one answer: keep searching yourself when the question "
-        f"needs several searches or a page read closely. Then verdict.py good|bad --tag research. "
+        f"lines it prints. It searches for the answer; it does not open one URL you name. One "
+        f"search, one answer: keep going yourself when the question needs several searches, a "
+        f"given page, or a page read closely. Then verdict.py good|bad --tag research. "
         f"This applies to subagents too. A nudge, not a rule: this search still runs."
     )
     print(json.dumps({
