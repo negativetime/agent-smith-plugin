@@ -362,7 +362,7 @@ grounding) regardless of tag.
 2026-07-28** — bare `--tag code-draft` or `--tag long-digest` now route to the z.ai
 **GLM Coding Plan** (`glm-5.3`, `https://api.z.ai/api/coding/paas/v4`, needs
 `ZAI_API_KEY`), logging `[paid] --tag X defaults to the z.ai GLM Coding Plan`. Flat $18/mo
-subscription — the marginal cost of one more call is $0, so this table is checked BEFORE
+subscription — the marginal cost of one more call is $0.00, so this table is checked BEFORE
 the free-local table and wins where both would apply. `code-draft`'s justification:
 agent-gym swept it 27/27 the same day (all 5 agentic tasks incl. native tool-calling), beat
 the local TRUSTED baseline's wall-clock on 4/5 agentic tasks, and the user explicitly asked
@@ -452,7 +452,7 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   6 s. Only 28k-99k-character inputs were measured, so an input over **100,000 characters
   SPILLS**, logged `[route] ... spills from`; music mode spills too. **A spill goes to Ollama
   Cloud `deepseek-v4.1-flash:1214-cloud` first** (Josh 12-20 "let's use everything we can":
-  22/38 on 12-18, median 26 s) while the monthly allowance has more than $5 left (read from
+  22/38 on 12-18, median 26 s) while the monthly allowance has more than $5.00 left (read from
   ollama.com/api/balance, cached 10 min) and the input is at most 360,000 characters (the
   131072 num_ctx cap in call_ollama). **Then the Gemini CLI, but NOT while the Gemini hold is
   on (until 2027-01-01, top banner): the spill then goes straight to z.ai** (`--backend
@@ -553,7 +553,7 @@ and Pro buys this script nothing. Josh declined the extra ~$25/mo paid API tier,
 stays on its **free, rate-limited** tier — which is exactly what makes it the wrong default
 for volume.
 
-The second: z.ai is already paid for, its marginal cost is $0, and on the only head-to-head
+The second: z.ai is already paid for, its marginal cost is $0.00, and on the only head-to-head
 measured it is also the better option (TRANSLATE 83% vs Ollama Cloud's 60%; it emitted a full
 module at 32000 where ollama.com's `/v1` returned nothing).
 
@@ -574,7 +574,7 @@ yet (exhausted() takes >= 100%). Found in yetone/magpie 2026-12-10, probed with 
 
 **Paid capacity line:** `scripts/capacity.py brief` runs at SessionStart. It prints one
 `PAID CAPACITY` line when the GLM week is more than 10 points behind the share of the week
-gone, when a GLM window is used up, or when the Ollama allowance is more than $5 behind
+gone, when a GLM window is used up, or when the Ollama allowance is more than $5.00 behind
 pace; silent otherwise. `fanout_nudge.py` and `doc_nudge.py` (both GLM routes) append the
 GLM part. One read of both plans is cached for an hour in
 `~/Library/Caches/agent-smith/capacity.json`; the nudges read only the cache and say nothing
@@ -680,7 +680,7 @@ is a documented DEFAULT PRACTICE, not something the tool enforces — reach for 
 ```bash
 # DEFAULT since 2026-07-28: z.ai GLM Coding Plan — gym-swept 27/27 incl. APP-BUILD 3/3
 # and CODE-EDIT 2/2 at L3 (real tool loop), beat local gpt-oss:20b's wall-clock on 4/5
-# agentic tasks, flat-rate subscription (marginal cost $0). Needs ZAI_API_KEY.
+# agentic tasks, flat-rate subscription (marginal cost $0.00). Needs ZAI_API_KEY.
 python3 "$SKILL/scripts/smith_agent.py" --backend openai \
   --base-url https://api.z.ai/api/coding/paas/v4 --model glm-5.3 \
   --api-key-env ZAI_API_KEY --completions-path /chat/completions \
