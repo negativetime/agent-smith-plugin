@@ -483,6 +483,28 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
   Coding Plan (`glm-5.3`, see the DEFAULT-TO-PAID section above) — gym-swept 27/27
   2026-07-28, no residency swap. `--backend ollama --model gpt-oss:20b` is the local/private
   override (qwen3-coder:30b and gemma4:26b are REMOVED as of 2026-09-22).
+- **Code that has to pass a build: use the build loop, not a one-shot draft (measured
+  2026-12-25/26, `~/Library/Caches/agent-smith-h2h/2026-12-24/`).** Two measurements on real
+  past work:
+  - *Plan tasks, `smith_agent.py --repo` on glm-5.4:* 10 of 10. Ten Offgrid plan tasks that had
+    gone to Haiku subagents (332k output tokens) were replayed from the plan text; every run
+    finished, stayed in its write scope, and the tests that shipped with the task pass on a
+    fresh copy of base plus the agent's patch. The plan text held the code, so this is carrying
+    out a written plan (write, build, fix, test), not design. Times were not measurable (ten at
+    once beside other builds). A cold Swift or Xcode build outlasts the default limits (90 s a
+    command, 300 s for verify): raise them with `SMITH_CMD_TIMEOUT=600 SMITH_VERIFY_TIMEOUT=900`
+    (`scripts/test_timeouts.py`).
+  - *One-shot test suites (`gemini.py`, shape `test-draft`):* write the Catch2 suite for one of
+    five shipped Player effects from its header, source and a sibling suite; graded by compile
+    (one repair round), every case passing in the real Tests binary, and planted bugs caught.
+    Suites passing in full: the author's own first drafts (Opus 5.5) 1 of 4, deepseek-v4.1-flash
+    1 of 5 (24 of 26 cases in the 3 that built), kimi-k3.1-pro 1 of 5 (20 of 28), glm-5.4 0 of 5
+    (19 of 37; one never compiled), local Qwen4 0 of 5 (one draft, did not compile; the rest
+    timed out loading or came back empty, think low included). No lane writes a passing suite
+    blind, the author included: a model that cannot run the tests guesses the numbers. A suite
+    that passes in full caught every planted bug (8 of 8). So send test writing through
+    `smith_agent.py --repo` with the test command as `verify`, or review a one-shot draft case
+    by case. kimi needs `--think low` or it answers empty.
 - **Classification / tag / label batches** → `llama3.2:3b` (`--tag classify`; 1g/0b),
   `--consensus gpt-oss:20b` when accuracy matters.
 - **Web research** → `--tag research`. ⚠ **Bare `--tag research` goes to z.ai GLM-5.3 +

@@ -51,11 +51,21 @@ OLLAMA = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
 
 READ_LIMIT = 16000     # chars of a file the model may see at once
 OUT_LIMIT = 6000       # chars of stdout/stderr per command
-CMD_TIMEOUT = 90       # seconds per run_command
+
+
+def _seconds(raw, default):
+    """A time limit read from the environment: a whole number of seconds above 0, else `default`.
+    A cold Swift or Xcode build outlasts the defaults (2026-12-25: the plan-task replay had to
+    patch them per process); a value that is not a positive whole number is ignored, never fatal."""
+    raw = (raw or "").strip()
+    return int(raw) if raw.isdecimal() and int(raw) > 0 else default
+
+
+CMD_TIMEOUT = _seconds(os.environ.get("SMITH_CMD_TIMEOUT"), 90)    # seconds per run_command
 # The contract's `verify` command is run by the HARNESS when the model calls finish (2026-11-07).
 # Until then it was only an instruction to the model: a run that never ran it, ran it and saw it
 # fail, or ran something that tested nothing all returned the same summary.
-VERIFY_TIMEOUT = 300   # seconds; the model's own run_command gets CMD_TIMEOUT
+VERIFY_TIMEOUT = _seconds(os.environ.get("SMITH_VERIFY_TIMEOUT"), 300)  # run_command gets CMD_TIMEOUT
 VERIFY_BOUNCES = 2     # failing finish attempts sent back before the run is accepted UNVERIFIED
 VERIFY_TAIL = 1200     # chars of the verify output kept in the summary
 DENY = ("sudo", "rm -rf /", "shutdown", "reboot", "diskutil", "> /dev/")
