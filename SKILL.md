@@ -48,6 +48,24 @@ description: >-
 > or date you will act on is still worth one look at the source. Where older text below says
 > research goes to z.ai or Gemini, this banner wins. Probes: `scripts/test_research_route.py`.
 >
+> ✅ **PAGE READS ON OLLAMA CLOUD, AND MAIN-SESSION WEB CALLS ARE REFUSED (Josh 2026-12-28: "add
+> the page-read route and the main-session refusal").** Four days after the banner above, Claude
+> had made 226 web calls (12-25 to 12-28) against ONE fleet research run; 158 of them read a page
+> the caller already had, which a search does not replace. `--url URL` (repeatable, up to 5) has
+> ollama.com read the page (`/api/web_fetch`) and puts it before the question; a bare
+> `--tag research --url` answers on `gpt-oss:120b-cloud`, nothing is searched, and the pages
+> share a 90,000-character budget. No key or the allowance at the reserve: exit 2 (read the
+> page with WebFetch). Live 12-28: python.org/downloads, "Python 3.15.3, Dec. 8, 2026",
+> matching the page. `research_nudge.py` now REFUSES a main-session WebSearch, WebFetch or Exa
+> call and gives the command (a search: `--tag research "<query>"`; a page: `--tag research
+> --url <url> "<question>"`). Re-sending the IDENTICAL call within 30 minutes runs it (for
+> searches that build on each other, a page behind a login or drawn by scripts, or a fleet call
+> that failed); `[claude]` in a WebFetch prompt runs it at once; SoundCheck lookups run. Subagents
+> are never refused (the hook input's `agent_id` marks them): the web-fetch agent has no shell,
+> so it gets nothing, and the others get the old nudge. Each refusal, escape and nudge is a
+> line in `data/nudges.jsonl` (hook "research"). Probes: `scripts/test_page_read.py`,
+> `scripts/test_research_nudge.py`.
+>
 > ✅ **EVERY z.ai ROUTE IS `glm-5.4` (2026-12-20, Josh: "it should only use GLM 5.4", every
 > route).** `ZAI_MODEL` in gemini.py: translate, copy-draft, subagent-fanout, research (+ the
 > Gemini-quota research fallback), long-digest's last spill, `--batch` on openai, cascade T2,
@@ -986,9 +1004,11 @@ domain terms can be misheard). Pattern: transcribe locally, then offload the tex
   byte minutes later; after 10 s of no data and no EOF it prints `[stdin] waiting for piped
   input` once and keeps waiting (`SMITH_STDIN_WAIT_NOTICE=N` changes the 10). Probes:
   `python3 -B scripts/test_stdin_wait.py`.
-- **The WebSearch nudge (2026-07-28).** `scripts/research_nudge.py` is a non-blocking
-  `PreToolUse` hook on `WebSearch` (wired in `~/.claude/settings.json`). Since 2026-12-24 it speaks on the 1st search of a
-  session and every 2nd after, in subagents too, and gives the Ollama Cloud research command (its old text pointed at z.ai and Gemini, and was ignored about 270 times in 30 days). Tunable via `SMITH_NUDGE_AFTER` / `SMITH_NUDGE_EVERY`.
+- **The web hook (2026-07-28 nudge; a refusal in main sessions since 2026-12-28, see the banner
+  at the top).** `scripts/research_nudge.py` is a `PreToolUse` hook on WebSearch, WebFetch and
+  both Exa tools (wired in `~/.claude/settings.json`). In subagents it speaks on the 1st web call
+  of a session and every 2nd after (`SMITH_NUDGE_AFTER` / `SMITH_NUDGE_EVERY`), except to the
+  web-fetch agent; in a main session it refuses with the fleet command.
   Verified live: `hookSpecificOutput.additionalContext` DOES reach Claude on `PreToolUse`
   (the docs are ambiguous; this was tested, not assumed) and the search still runs.
 - **The doc-write nudge (2026-11-28).** `scripts/doc_nudge.py`, a `PreToolUse` hook on `Write`:

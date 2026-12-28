@@ -541,6 +541,52 @@ def ollama_web_context(question):
     return "\n".join(parts) + "\nQUESTION:\n", [x.get("url") for x in results if x.get("url")]
 
 
+
+#: Reading a GIVEN page on Ollama Cloud (2026-12-28, Josh: "add the page-read route"). From
+#: 12-25 to 12-28 Claude made 226 web calls against one fleet research run, and 158 of them read
+#: a page the caller already had (WebFetch, Exa fetch), which the search route does not replace.
+#: ollama.com reads pages too: POST /api/web_fetch {url} -> {title, content, links}, Bearer
+#: OLLAMA_API_KEY (probed 12-28: HTTP 200, the page's text). `--url` puts the page(s) before the
+#: question and the model answers from them; nothing is searched.
+OLLAMA_FETCH_URL = "https://ollama.com/api/web_fetch"
+OLLAMA_FETCH_MAX_URLS = 5
+OLLAMA_FETCH_TOTAL_CHARS = 90_000    # shared by the pages; well inside gpt-oss:120b-cloud's window
+
+
+def ollama_page_context(urls):
+    """(text to put before the question, [urls read]). Exits 1 when a page cannot be read: an
+    answer passed off as coming from a page the model never saw is worse than none."""
+    key = os.environ.get("OLLAMA_API_KEY")
+    if not key:
+        log("ERROR: --url reads pages through ollama.com/api/web_fetch and needs OLLAMA_API_KEY.")
+        sys.exit(1)
+    per_page = OLLAMA_FETCH_TOTAL_CHARS // len(urls)
+    parts = [f"Today is {time.strftime('%Y-%m-%d')}. The page(s) below were fetched just now from "
+             f"the URL(s) given. Answer the question ONLY from them, not from memory: where a page "
+             f"and your memory disagree, the page is right. Quote the page's own words for any "
+             f"figure, version, date or name, and give its URL. If the pages do not answer the "
+             f"question, say so.\n"]
+    for n, url in enumerate(urls, 1):
+        req = urllib.request.Request(OLLAMA_FETCH_URL, json.dumps({"url": url}).encode(),
+                                     {"Authorization": f"Bearer {key}",
+                                      "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                page = json.load(r) or {}
+        except Exception as exc:        # noqa: BLE001
+            log(f"ERROR: Ollama could not read {url}: {exc}")
+            sys.exit(1)
+        content = str(page.get("content") or "")
+        if not content.strip():
+            log(f"ERROR: Ollama read {url} but found no text (a page drawn by scripts, a login, or "
+                f"a file it cannot read); not answering from memory.")
+            sys.exit(1)
+        if len(content) > per_page:
+            log(f"[url] {url}: {len(content):,} characters, cut to the first {per_page:,}")
+        parts.append(f"[{n}] {page.get('title') or ''}\nURL: {url}\n{content[:per_page]}\n")
+    return "\n".join(parts) + "\nQUESTION:\n", list(urls)
+
+
 def _spill(args, why, n_chars):
     """Send a local-default call that Qwen4 cannot take to the best cloud route that can:
     CLOUD_SPILL_FOR_TAG while the allowance has room, else PAID_SPILL_FOR_TAG (z.ai, flat)."""
@@ -2736,6 +2782,10 @@ def main():
                     help="Attach a file (PDF/image/text/csv/...). Repeatable.")
     ap.add_argument("--search", "--grounding", dest="search", action="store_true",
                     help="Enable live Google Search grounding (for research / fresh facts).")
+    ap.add_argument("--url", action="append", default=[], metavar="URL",
+                    help="Read this page through Ollama Cloud and answer from it; nothing is "
+                         "searched. Repeatable, up to 5. A bare --tag research runs it on "
+                         "gpt-oss:120b-cloud.")
     ap.add_argument("--json", action="store_true", help="Force a JSON response.")
     ap.add_argument("--schema", metavar="PATH", help="Path to a JSON Schema file (implies --json).")
     ap.add_argument("--temperature", type=float, default=None)
@@ -2839,6 +2889,33 @@ def main():
     # was stale), deepseek-v4.1-flash 18 of 20 with 5 to review; z.ai GLM + its web_search
     # had 5 to 6 of 20 on 12-20. gpt-oss answers in 2 to 4 s. It is metered, so it needs the
     # key and more than the reserve left; without either the call takes the z.ai lane below.
+    # --url (2026-12-28): read the given page(s) on Ollama Cloud instead of searching.
+    if args.url:
+        bad = [u for u in args.url if not re.match(r"https?://[^\s/]+", u)]
+        if bad:
+            log(f"ERROR: --url takes http(s) addresses; this is not one: {bad[0]}")
+            sys.exit(2)
+        if len(args.url) > OLLAMA_FETCH_MAX_URLS:
+            log(f"ERROR: --url takes at most {OLLAMA_FETCH_MAX_URLS} pages a call.")
+            sys.exit(2)
+        if args.search or args.cascade or args.batch or args.backend == "gemini":
+            log("ERROR: --url reads the pages it is given; it does not go with --search, "
+                "--cascade, --batch or --backend gemini.")
+            sys.exit(2)
+        if args.tag == "research" and args.backend is None and args.model is None:
+            have_key = bool(os.environ.get("OLLAMA_API_KEY"))
+            left = ollama_cloud_left() if have_key else None
+            if left is None or left <= OLLAMA_RESERVE_USD:
+                log("ERROR: --url needs Ollama Cloud (" + (
+                    "no OLLAMA_API_KEY" if not have_key else
+                    "the allowance could not be read" if left is None else
+                    f"the allowance is down to ${left:.2f}, the reserve")
+                    + "). Read the page with WebFetch instead.")
+                sys.exit(2)
+            args.backend, args.model = "ollama", RESEARCH_CLOUD_MODEL
+            args.think = args.think or "low"
+            log(f"[route] --tag research --url: Ollama Cloud reads the page(s) and "
+                f"{RESEARCH_CLOUD_MODEL} answers from them (${left:.2f} of the allowance left)")
     if args.tag == "research" and args.backend is None and args.model is None \
             and not args.cascade:
         left = ollama_cloud_left() if os.environ.get("OLLAMA_API_KEY") else None
@@ -2967,6 +3044,10 @@ def main():
 
     # Text-only backends: on-device Apple FM, a local Ollama model, or the OAuth'd Gemini CLI.
     # File ingest and web grounding stay on the `gemini` (API) backend, where they're free.
+    if args.url and args.backend not in ("fm", "ollama", "gemini-cli", "openai"):
+        log(f"ERROR: --url works on the text backends (ollama, openai, fm, gemini-cli), "
+            f"not on {args.backend}. Pass --backend, or use a bare --tag research.")
+        sys.exit(2)
     if args.backend in ("fm", "ollama", "gemini-cli", "openai"):
         images, img_tokens = [], 0
         fell_back = None          # set when a Gemini CLI spill failed and z.ai answered
@@ -2995,6 +3076,14 @@ def main():
                 "--model <name>:cloud), the openai backend pointed at z.ai (--base-url "
                 "zai-coding), or the gemini (API) backend. A local model has no web search.")
             sys.exit(2)
+        if (cloud_search or args.url) and not args.purpose:
+            args.purpose = _subject(prompt)
+        if args.url:
+            context, read = ollama_page_context(args.url)
+            prompt = context + prompt
+            log(f"[url] Ollama read {len(read)} page(s); they are put before the question")
+            for u in read:
+                log(f"  source: {u}")
         if cloud_search:
             context, urls = ollama_web_context(prompt)
             prompt = context + prompt
@@ -3060,6 +3149,7 @@ def main():
                  "prompt_chars": len(prompt), "out_chars": len(text),
                  "images": len(images) or None, "tailored": tailored or None,
                  "search": bool(args.search) or None, "think": args.think,
+                 "urls": list(args.url) or None,
                  **jinfo, **({"fallback_from": fell_back} if fell_back else {}),
                  "seconds": round(time.time() - t0, 1), "status": "ok"},
                 output=text, raw_output=raw_text)
