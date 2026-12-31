@@ -511,7 +511,8 @@ ledger-trusted (or trial-ready) route. Tag every run so the streak builds.
     out a written plan (write, build, fix, test), not design. Times were not measurable (ten at
     once beside other builds). A cold Swift or Xcode build outlasts the default limits (90 s a
     command, 300 s for verify): raise them with `SMITH_CMD_TIMEOUT=600 SMITH_VERIFY_TIMEOUT=900`
-    (`scripts/test_timeouts.py`).
+    (`scripts/test_timeouts.py`). The Agent hook enforces a one-build trial of this ("Plan-task
+    stop" below).
   - *One-shot test suites (`gemini.py`, shape `test-draft`):* write the Catch2 suite for one of
     five shipped Player effects from its header, source and a sibling suite; graded by compile
     (one repair round), every case passing in the real Tests binary, and planted bugs caught.
@@ -641,6 +642,18 @@ one to Claude anyway (it needs Claude's judgment, or --explore failed on it), re
 refuses to read a SoundCheck tree with a cloud model. Why: the old hook only added a note while
 the subagent ran, so it could change nothing; and the gap report counted all 204 Agent calls in
 30 days as fan-out (~1.63M tokens) when only 6 were read-only questions.
+
+**Plan-task stop (same hook, 2026-12-30, Josh: "yes").** An agent launched with "You are
+implementing Task N ..." is DENIED with the `smith_agent.py --repo` command, contract fields and
+review steps, so ONE plan-driven build runs its tasks on glm-5.4 (Josh's trial of 12-26; three plan
+builds had gone to Haiku past the memory note that said so). Fixers, reviewers and other agent types
+run untouched. `[claude]` in the description runs a task on Claude: use it when the plan does not
+hold the task's code, or GLM's run or patch failed. The trial belongs to the first session refused
+(a refusal with no GLM run after it lapses in 12 hours); once the ledger holds a `plan-task` run,
+no other build is stopped. Also let through, with the reason: a repo with submodules (Cratekeeper
+Player; `--repo` does not check them out), a used-up GLM window, SoundCheck work. When that build
+is done, report to Josh; he decides whether it becomes the default. Log: `data/nudges.jsonl`, hook
+`plan-task`.
 
 **`--backend gemini-cli` is a separate lane, and it is CAPPED, not flat (corrected
 2026-12-24)** — it runs on Josh's OAuth login under a $20 a month cap he keeps "mostly for

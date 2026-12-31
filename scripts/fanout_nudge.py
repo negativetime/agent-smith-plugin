@@ -28,6 +28,19 @@ about had already started by the time Claude read it. Now:
     question needs Claude's judgment, or --explore failed on it). SoundCheck work is never
     denied: --explore defaults to a cloud model, and Listen's material stays off the cloud.
 
+PLAN TASKS, 2026-12-30 (Josh: "yes" to a stop here). On 12-26 he decided that the next plan-driven
+build sends its implementation tasks to smith_agent --repo on glm-5.4, as a trial on ONE build (10
+of 10 on the 12-25 replay). A memory note was the only thing saying so, and the next three plan
+builds all went to Haiku subagents. So plan_task_dispatch() recognises "You are implementing Task N
+..." and that dispatch is DENIED with the GLM command. The bounds, each checked on every call:
+  * One build. The trial belongs to the first session refused; once a plan-task run is in the
+    ledger, every other session's plan tasks run untouched (trial_owner). No flag to clear.
+  * Not a repo with submodules (Cratekeeper Player): smith_agent's worktree does not check them
+    out, so its build could never pass there. Not SoundCheck. Not while the GLM plan is used up.
+  * [claude] in the description runs it: a task whose code is not in the plan (the replay never
+    tried one), or a task that failed on GLM.
+Every refusal and pass is a line in data/nudges.jsonl, hook "plan-task".
+
 Never allowed to break a tool call: any failure exits 0 silently.
 """
 import json
@@ -103,6 +116,170 @@ def readonly_dispatch(tool_input):
                 and any(w in prompt for w in DECLARED_READONLY))
 
 
+# How every plan implementer of 11-28..12-30 opened ("You are implementing Tasks A2 to A6 and B1
+# of ..."), or a description that says the same. Fixers and reviewers open differently.
+PLAN_TASK_PROMPT = re.compile(
+    r"^\s*you are implementing\b[^\n]{0,220}?\btasks?\s+[a-z]{0,2}\d", re.I)
+PLAN_TASK_DESC = re.compile(r"^\s*(?:implement|build)\b.*\btasks?\s+[a-z]{0,2}\d", re.I)
+CLAIM_S = 12 * 3600              # a refusal with no GLM run after it holds the trial this long
+STAMP = "%Y-%m-%dT%H:%M:%S"
+
+
+def plan_task_dispatch(tool_input):
+    """True when an Agent call hands a written plan's task to an implementer subagent."""
+    ti = tool_input or {}
+    if str(ti.get("subagent_type") or "") not in ("general-purpose", "claude", ""):
+        return False
+    return bool(PLAN_TASK_PROMPT.search(str(ti.get("prompt") or ""))
+                or PLAN_TASK_DESC.search(str(ti.get("description") or "")))
+
+
+def _data(name, env):
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.environ.get(env) or os.path.join(here, "data", name)
+
+
+def _rows(path, needle):
+    """The JSON lines of `path` that contain `needle`; [] when the file is not there."""
+    out = []
+    try:
+        with open(path, errors="ignore") as fh:
+            for line in fh:
+                if needle in line:
+                    try:
+                        out.append(json.loads(line))
+                    except ValueError:
+                        pass
+    except OSError:
+        pass
+    return out
+
+
+def trial_owner():
+    """(session holding the one-build trial or None, whether a GLM plan-task run exists).
+    Read from the ledger and the nudge log each time, so there is no state to go stale."""
+    log = [r for r in _rows(_data("nudges.jsonl", "SMITH_NUDGE_LOG"), '"plan-task"')
+           if r.get("hook") == "plan-task"]
+    refused = [r for r in log if r.get("action") == "refuse"]
+    runs = sorted(str(r.get("ts")) for r in _rows(_data("usage.jsonl", "SMITH_LEDGER"), '"plan-task"')
+                  if r.get("tag") == "plan-task" and r.get("script") == "smith_agent")
+    if runs:
+        before = [r for r in refused if str(r.get("ts")) <= runs[0]]
+        return (before[-1].get("session") if before else None), True
+    fresh = time.strftime(STAMP, time.localtime(time.time() - CLAIM_S))
+    gone = {r.get("session"): str(r.get("ts")) for r in log if r.get("action") == "opt_out"}
+    for r in refused:                   # a session that opted out since then has let the trial go
+        if str(r.get("ts")) >= fresh and gone.get(r.get("session"), "") < str(r.get("ts")):
+            return r.get("session"), False
+    return None, False
+
+
+def _repos_in(text):
+    """Every git checkout named by an absolute path in the prompt, in order."""
+    found = []
+    for path in re.findall(r"/(?:Users|private|tmp|var)/[^\s`'\"),;]+", text)[:40]:
+        path = path.rstrip(".:")
+        while len(path) > 1:
+            if os.path.exists(os.path.join(path, ".git")):
+                if path not in found:
+                    found.append(path)
+                break
+            path = os.path.dirname(path)
+    return found
+
+
+def _glm_out():
+    """True only when the cached quota says a GLM window is used up; unknown is not used up."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import capacity
+        from datetime import datetime, timezone
+        now, snap = datetime.now(timezone.utc), capacity.load()
+        return bool(snap and 0 <= capacity.age(snap, now) <= capacity.NUDGE_MAX_AGE
+                    and capacity.glm_state(snap.get("glm"), now)[0] == "out")
+    except Exception:
+        return False
+
+
+def _log_plan(session, action, description):
+    try:
+        with open(_data("nudges.jsonl", "SMITH_NUDGE_LOG"), "a") as fh:
+            fh.write(json.dumps({"ts": time.strftime(STAMP), "hook": "plan-task",
+                                 "session": session, "action": action,
+                                 "desc": description[:80]}) + "\n")
+        return True
+    except Exception:
+        return False
+
+
+def _said_before(session, action):
+    return any(r.get("hook") == "plan-task" and r.get("session") == session
+               and r.get("action") == action
+               for r in _rows(_data("nudges.jsonl", "SMITH_NUDGE_LOG"), '"plan-task"'))
+
+
+def plan_task(payload, tool_input):
+    """The hook's answer for a plan-task dispatch: a dict to print, or None to let it run."""
+    description = str(tool_input.get("description") or "")
+    prompt = str(tool_input.get("prompt") or "")
+    if payload.get("agent_id") or SC_MARKER in (description + " " + prompt).lower():
+        return None
+    session = str(payload.get("session_id") or "nosession").replace("/", "_")[:80]
+    if OPT_OUT in description.lower():
+        _log_plan(session, "opt_out", description)
+        return None
+    repos = _repos_in(prompt)
+    nested = next((r for r in repos if os.path.exists(os.path.join(r, ".gitmodules"))), None)
+    owner, ran = trial_owner()
+    if (ran or owner) and owner != session:
+        action, why = "trial_taken", (
+            "the one-build GLM trial for plan tasks belongs to another session, so this one runs on "
+            "Claude. If you are carrying on that same build in a new window, keep its tasks on "
+            "smith_agent --repo (tag plan-task).")
+    elif nested:
+        action, why = "submodules", (
+            f"{nested} has submodules, which smith_agent --repo does not check out, so the GLM trial "
+            f"for plan tasks skips it and this runs on Claude.")
+    elif _glm_out():
+        action, why = "glm_out", ("the GLM Coding Plan window is used up, so this plan task runs on "
+                                  "Claude.")
+    else:
+        action = "refuse"
+    told = action != "refuse" and _said_before(session, action)
+    logged = _log_plan(session, action, description)
+    if action != "refuse":
+        return None if told else {"hookSpecificOutput": {
+            "hookEventName": "PreToolUse", "additionalContext": "[agent-smith] " + why}}
+    if not logged:
+        return None                      # an unrecorded refusal cannot be bounded: never refuse blind
+    label = description[:80] or "plan task"
+    msg = (
+        f"[agent-smith] Not dispatched: \"{label}\" is a task from a written plan. Josh's trial "
+        f"(12-26, 12-30) sends ONE build's plan tasks to glm-5.4 instead of a subagent, and this "
+        f"session's build is it. For each task, in plan order (one contract per task):\n"
+        f"1. Commit the task before it: --repo starts from HEAD.\n"
+        f"2. Write a contract file: front matter between --- lines (model: glm-5.4, backend: openai, "
+        f"base_url: zai-coding, tag: plan-task, write_scope: [\"the exact files\"], verify: the "
+        f"task's own test command, max_turns: 60, max_gen_tokens: 12000, num_ctx: 131072), then the "
+        f"task's text word for word, plus: follow the steps in order, do not commit or run git.\n"
+        f"3. Run it in the background:\n"
+        f"  heavy run --weight light --name \"plan-task <id> glm\" -- 'SMITH_CMD_TIMEOUT=600 "
+        f"SMITH_VERIFY_TIMEOUT=900 python3 -B ~/.claude/skills/agent-smith/scripts/smith_agent.py "
+        f"--repo {repos[0] if repos else '<worktree>'} --contract <file> --settle patch < /dev/null'\n"
+        f"4. Read the whole patch, git apply it, run the tests yourself, review, commit. Then "
+        f"verdict.py good|bad \"why\" --run-id <id> --tag plan-task --script smith_agent "
+        f"--model glm-5.4.\n"
+        f"Use a subagent instead, by re-sending with {OPT_OUT} in the description, when the plan does "
+        f"not already hold the task's code (untested on GLM), or the GLM run failed or its patch "
+        f"failed review.\n"
+        f"When the build is done, tell Josh: tasks GLM did, tasks that fell back and why, and that he "
+        f"decides whether this becomes the default.")
+    return {"systemMessage": f"agent-smith: \"{label[:60]}\" goes to GLM (the one-build trial), not a "
+                             f"Claude subagent. Expected, not an error.",
+            "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": msg + _capacity_suffix()}}
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -111,6 +288,11 @@ def main():
     if payload.get("tool_name") != "Agent":
         return 0
     tool_input = payload.get("tool_input") or {}
+    if plan_task_dispatch(tool_input):
+        answer = plan_task(payload, tool_input)
+        if answer:
+            print(json.dumps(answer))
+        return 0
     if not readonly_dispatch(tool_input):
         return 0
     description = str(tool_input.get("description") or "")
