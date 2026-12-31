@@ -87,6 +87,7 @@ WRITE_SCOPE = None
 READ_SCOPE = None
 REPO_MODE = False
 SCOPE_SRC = {}   # raw glob strings, for error messages
+SUBMODULES = []  # repo-relative paths of the run's submodule checkouts, nested ones included
 
 # Explore mode: read-only. The tool list sent to the model has no write/shell tool, and the
 # dispatcher refuses them anyway (the JSON-fallback parser still recognises their names).
@@ -290,6 +291,12 @@ def t_list_files(workdir, path="."):
     lines, count = [], 0
     for dirpath, dirnames, filenames in os.walk(full):
         dirnames[:] = [d for d in dirnames if d not in ("__pycache__", ".git", ".pytest_cache")]
+        for d in list(dirnames) if SUBMODULES else ():
+            # JUCE alone is thousands of files: it would fill the 200-entry listing by itself.
+            rel = os.path.relpath(os.path.join(dirpath, d), os.path.realpath(workdir))
+            if rel.replace(os.sep, "/") in SUBMODULES:
+                dirnames.remove(d)
+                lines.append(f"{rel}/  (submodule, read-only: list it by its own path)")
         for fn in sorted(filenames):
             rel = os.path.relpath(os.path.join(dirpath, fn), os.path.realpath(workdir))
             if READ_SCOPE is not None and not in_scope(rel.replace(os.sep, "/"), READ_SCOPE):
@@ -328,6 +335,10 @@ def t_write_file(workdir, path, content):
         # In a LINKED worktree `.git` is a FILE holding the gitdir pointer; overwriting it
         # breaks the worktree in a way that reads as a git bug.
         return "ERROR: writing to .git is not allowed"
+    sub = next((m for m in SUBMODULES if rel == m or rel.startswith(m + "/")), None)
+    if sub:
+        return (f"ERROR: {sub} is a git submodule: read it, never change it. The patch cannot "
+                f"carry a change there, and one made any other way fails the run.")
     if WRITE_SCOPE is not None and not in_scope(rel, WRITE_SCOPE):
         return ("ERROR: path is outside the task's write scope: " + rel +
                 "\nAllowed: " + ", ".join(SCOPE_SRC.get("write", [])) +
@@ -879,7 +890,7 @@ def git(cwd, *args, binary=False):
 FM_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
 CONTRACT_KEYS = {"model", "backend", "tag", "base_url", "api_key_env",
                  "completions_path", "think", "verify", "write_scope", "read_scope",
-                 "allow_delete", "max_turns", "max_gen_tokens", "num_ctx"}
+                 "allow_delete", "carry_ignored", "max_turns", "max_gen_tokens", "num_ctx"}
 
 
 def parse_contract(path):
@@ -974,7 +985,110 @@ def carry_ignored(repo, wt, paths):
             shutil.copy2(src, dst)
 
 
-def settle_repo(repo, wt, base, allow_delete, mode, patch_path):
+def _in_gitdir(gitdir, *args):
+    """git on a submodule's git dir. Its core.worktree names a checkout that may be gone, and git
+    then refuses even to read a commit, so the work tree is overridden with one that exists."""
+    return git("/", "--git-dir", gitdir, "--work-tree", "/", *args)
+
+
+def _submodules_at(run, commit):
+    """[(path, sha, name)] of the submodules in `commit`. `run` runs git where the commit is. A
+    gitlink that .gitmodules does not name is left out: git cannot check those out either."""
+    links = {}
+    for row in run("ls-tree", "-r", "-z", commit).split("\0"):
+        head, _, path = row.partition("\t")
+        if head.startswith("160000 "):
+            links[path] = head.split()[2]
+    if not links:
+        return []
+    try:
+        listed = run("config", "--blob", commit + ":.gitmodules", "-z", "--get-regexp",
+                     r"^submodule\..*\.path$")
+    except RepoError:
+        return []                       # no .gitmodules in that commit
+    out = []
+    for row in listed.split("\0"):
+        key, _, path = row.partition("\n")
+        name = key[len("submodule."):-len(".path")]
+        if path in links and ".." not in name.split("/"):
+            out.append((path, links[path], name))
+    return sorted(out)
+
+
+def plan_submodules(repo, base):
+    """[(path, sha, git dir on this disk that holds sha)], nested ones after their parent. Runs
+    before the worktree exists and never goes to the network: a submodule whose commit is not on
+    this disk refuses the run, because without it the build can only fail."""
+    plan = []
+
+    def walk(run, commit, prefix, checkout, gitdirs):
+        for path, sha, name in _submodules_at(run, commit):
+            here = os.path.join(checkout, path)
+            places = [os.path.join(g, "modules", name) for g in gitdirs]
+            if os.path.exists(os.path.join(here, ".git")):
+                places.insert(0, git(here, "rev-parse", "--absolute-git-dir"))
+            for src in places:
+                try:
+                    if os.path.isdir(src):
+                        _in_gitdir(src, "cat-file", "-e", sha + "^{commit}")
+                        break
+                except RepoError:
+                    pass
+            else:
+                raise RepoError(
+                    f"submodule {prefix + path} at {sha[:9]} is not on this disk. Check it out in "
+                    f"the source first:\n  git -C {repo} submodule update --init --recursive")
+            plan.append((prefix + path, sha, src))
+            walk(lambda *a, _s=src: _in_gitdir(_s, *a), sha, prefix + path + "/", here, [src])
+
+    common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    own = git(repo, "rev-parse", "--absolute-git-dir")
+    top = git(repo, "rev-parse", "--show-toplevel")
+    walk(lambda *a: git(repo, *a), base, "", top, list(dict.fromkeys([own, common])))
+    return plan
+
+
+def checkout_submodules(wt, plan):
+    """Real clones at the recorded commits (local, object files hard-linked: seconds, no network).
+    `git worktree add` leaves submodule folders empty. Each clone's origin is removed: it is the
+    source's own git dir, and nothing in a run should be able to push there."""
+    for path, sha, src in plan:
+        dst = os.path.join(wt, path)
+        git(wt, "clone", "-q", "--local", "--no-checkout", src, dst)
+        git(dst, "checkout", "-q", "--detach", sha)
+        git(dst, "remote", "remove", "origin")
+
+
+def submodule_changes(wt, plan):
+    """(violations, artifacts) inside the submodules. The settled diff cannot see an edit there,
+    so without this a run that patched JUCE to pass would settle, verified, with a patch that
+    fails everywhere else."""
+    violations, artifacts = [], []
+    artifact_re = [glob_to_re(g) for g in ARTIFACT_GLOBS]
+    for path, sha, _ in plan:
+        sub = os.path.join(wt, path)
+        # Without its own .git, git would answer for the outer worktree and report "clean".
+        if not os.path.isdir(os.path.join(sub, ".git")):
+            violations.append({"path": path, "status": "D", "why": "submodule checkout is gone"})
+            continue
+        if git(sub, "rev-parse", "HEAD") != sha:
+            violations.append({"path": path, "status": "M",
+                               "why": "submodule moved to another commit"})
+        for row in git(sub, "status", "--porcelain", "-z", "--no-renames",
+                       "--untracked-files=all", "--ignore-submodules=all",
+                       binary=True).decode(errors="replace").split("\0"):
+            if not row:
+                continue
+            inner = row[3:]
+            if in_scope(inner, artifact_re):
+                artifacts.append(f"{path}/{inner}")
+            else:
+                violations.append({"path": f"{path}/{inner}", "status": row[:2].strip(),
+                                   "why": "inside a submodule: the patch cannot carry it"})
+    return violations, artifacts
+
+
+def settle_repo(repo, wt, base, allow_delete, mode, patch_path, submodules=()):
     """The authoritative gate. Diffs the worktree against the RECORDED BASE, never against
     worktree HEAD, so a model that commits, amends or checks out cannot hide a change."""
     git(wt, "add", "-A")
@@ -984,7 +1098,9 @@ def settle_repo(repo, wt, base, allow_delete, mode, patch_path):
     if artifacts:
         git(wt, "reset", "-q", "--", *artifacts)
     ns = git(wt, "diff", "--cached", "--no-renames", "--name-status", base)
-    files, violations = [], []
+    files = []
+    violations, sub_artifacts = submodule_changes(wt, submodules)
+    artifacts += sub_artifacts
     for line in ns.splitlines():
         if not line.strip():
             continue
@@ -1309,7 +1425,7 @@ def run_fanout(args, ap):
 
 
 def main():
-    global MAX_GEN_TOKENS, THINK, WRITE_SCOPE, READ_SCOPE, REPO_MODE, EXPLORE, TOOLS
+    global MAX_GEN_TOKENS, THINK, WRITE_SCOPE, READ_SCOPE, REPO_MODE, EXPLORE, TOOLS, SUBMODULES
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=None,
                     help="required, unless the contract supplies it")
@@ -1460,6 +1576,9 @@ def main():
 
     repo = wt = base = patch_path = None
     carried = args.carry_ignored or []
+    if isinstance(carried, str):
+        carried = [carried]             # a contract may name one path without a list
+    submodules, SUBMODULES = [], []
     REPO_MODE = bool(args.repo)
     WRITE_SCOPE = READ_SCOPE = None
     SCOPE_SRC.clear()
@@ -1496,6 +1615,13 @@ def main():
                 READ_SCOPE = validate_scope(args.read_scope, "read") + WRITE_SCOPE
                 SCOPE_SRC["read"] = args.read_scope
             base = preflight_repo(repo, wt)
+            submodules = plan_submodules(repo, base)
+            SUBMODULES = [path for path, _, _ in submodules]
+            for g in args.write_scope:
+                inside = next((m for m in SUBMODULES if (g.strip() + "/").startswith(m + "/")), None)
+                if inside:
+                    raise RepoError(f"--write-scope {g!r} is inside the submodule {inside}: its "
+                                    f"changes cannot be part of this repo's patch")
             os.makedirs(wtroot, exist_ok=True)
             git(repo, "worktree", "add", "--detach", wt, base)
         except RepoError as exc:
@@ -1503,6 +1629,7 @@ def main():
                               "seconds": 0.0, "stop": "preflight", "error": str(exc)}))
             sys.exit(2)
         try:
+            checkout_submodules(wt, submodules)
             if carried:
                 carry_ignored(repo, wt, carried)
         except RepoError as exc:
@@ -1511,6 +1638,10 @@ def main():
                               "seconds": 0.0, "stop": "preflight", "error": str(exc)}))
             sys.exit(2)
         workdir = wt
+        if SUBMODULES:
+            task += ("\n\nGit submodules, checked out for you to read and build with: "
+                     + ", ".join(SUBMODULES) + ". Never change anything inside them: this task's "
+                     "patch cannot carry it, and the run fails.")
     else:
         workdir = os.path.realpath(args.workdir)
 
@@ -1751,7 +1882,8 @@ def main():
         # The DIFF is the truth here: it sees the run_command writes that did_write never
         # sees, and it is taken against the RECORDED BASE, never against worktree HEAD.
         try:
-            res = settle_repo(repo, wt, base, args.allow_delete, args.settle, patch_path)
+            res = settle_repo(repo, wt, base, args.allow_delete, args.settle, patch_path,
+                              submodules)
         except RepoError as exc:
             res = {"settled": False, "reason": "settle_error: " + str(exc), "base": base,
                    "files": [], "violations": [], "artifacts": [], "patch": None}

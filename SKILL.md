@@ -651,7 +651,9 @@ run untouched. `[claude]` in the description runs a task on Claude: use it when 
 hold the task's code, or GLM's run or patch failed. The trial belongs to the first session refused
 (a refusal with no GLM run after it lapses in 12 hours); once the ledger holds a `plan-task` run,
 no other build is stopped. Also let through, with the reason: a repo with submodules (Cratekeeper
-Player; `--repo` does not check them out), a used-up GLM window, SoundCheck work. When that build
+Player; `--repo` can check them out since 12-30, but no real Player build has passed there yet: the
+replay is `~/Library/Caches/agent-smith-h2h/2026-12-30/player-task/`), a used-up GLM window,
+SoundCheck work. When that build
 is done, report to Josh; he decides whether it becomes the default. Log: `data/nudges.jsonl`, hook
 `plan-task`.
 
@@ -816,7 +818,15 @@ malice: a model that wanted out of the worktree could get out.
 - `--carry-ignored PATH` does `cp -R`, never a symlink: symlinking gitignored assets into a
   worktree once left the SOURCE tree holding self-referential symlinks after
   `git worktree remove`. Teardown re-checks the source with `ls -la` (never `du`, which
-  reports 0B for a broken link).
+  reports 0B for a broken link). A contract can name them too: `carry_ignored: ["path"]`
+  (Cratekeeper Player needs `["third_party/create-bridge"]` or its configure step stops).
+- **Submodules are checked out (2026-12-30, for Cratekeeper Player), nested ones too**, at the
+  commits the base records, cloned from this disk (the source's own checkout, else its shared git
+  dir) and never from the network. One whose commit is not here refuses the run at launch and
+  prints the `git submodule update` to run. They are read-only: the settled diff cannot see an edit
+  inside a submodule, so any change there (an edit, a new file, a commit, a deleted `.git`) is a
+  violation and there is no patch; otherwise a run that patched JUCE to pass would read as verified.
+  A write scope inside one is refused at launch. Probes: `python3 -B scripts/test_submodules.py`.
 
 Worktrees and settled patches land in `data/worktrees/` (gitignored); override with
 `SMITH_WORKTREES`.

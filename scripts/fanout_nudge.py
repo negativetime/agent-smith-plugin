@@ -35,8 +35,8 @@ builds all went to Haiku subagents. So plan_task_dispatch() recognises "You are 
 ..." and that dispatch is DENIED with the GLM command. The bounds, each checked on every call:
   * One build. The trial belongs to the first session refused; once a plan-task run is in the
     ledger, every other session's plan tasks run untouched (trial_owner). No flag to clear.
-  * Not a repo with submodules (Cratekeeper Player): smith_agent's worktree does not check them
-    out, so its build could never pass there. Not SoundCheck. Not while the GLM plan is used up.
+  * Not a repo with submodules (Cratekeeper Player) until a real Player build has passed in
+    smith_agent's worktree. Not SoundCheck. Not while the GLM plan is used up.
   * [claude] in the description runs it: a task whose code is not in the plan (the replay never
     tried one), or a task that failed on GLM.
 Every refusal and pass is a line in data/nudges.jsonl, hook "plan-task".
@@ -238,8 +238,8 @@ def plan_task(payload, tool_input):
             "smith_agent --repo (tag plan-task).")
     elif nested:
         action, why = "submodules", (
-            f"{nested} has submodules, which smith_agent --repo does not check out, so the GLM trial "
-            f"for plan tasks skips it and this runs on Claude.")
+            f"{nested} has submodules, and no real build of such a repo has passed on smith_agent "
+            f"--repo yet, so the GLM trial for plan tasks skips it and this runs on Claude.")
     elif _glm_out():
         action, why = "glm_out", ("the GLM Coding Plan window is used up, so this plan task runs on "
                                   "Claude.")
