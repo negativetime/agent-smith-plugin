@@ -227,12 +227,11 @@ check("a gym replay or a grade is not a build", denied(plan("A")))
 # where GLM cannot do it
 world()
 h = plan(prompt=TASK.replace(PLAIN, NESTED))
-check("a repo with submodules -> runs, with the reason",
-      not denied(h) and "submodules" in h.get("additionalContext", ""), str(h)[:200])
-check("...and does not take the trial", denied(plan("B")))
-world()
-check("...even when another repo is named first",
-      not denied(plan(prompt=TASK + f" Player: {NESTED}/source")))
+check("a repo with submodules (Cratekeeper Player) -> denied like any other",
+      denied(h) and f"--repo {NESTED} --contract" in h.get("permissionDecisionReason", ""), str(h)[:200])
+check("...and the command says how to bring the Create bridge",
+      'carry_ignored: ["path"]' in h.get("permissionDecisionReason", "")
+      and "third_party/create-bridge" in h.get("permissionDecisionReason", ""))
 world(capacity=quota(100, 1))
 check("GLM window used up -> runs on Claude", not denied(plan()))
 world(capacity=quota(100, 7))

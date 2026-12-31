@@ -650,10 +650,8 @@ builds had gone to Haiku past the memory note that said so). Fixers, reviewers a
 run untouched. `[claude]` in the description runs a task on Claude: use it when the plan does not
 hold the task's code, or GLM's run or patch failed. The trial belongs to the first session refused
 (a refusal with no GLM run after it lapses in 12 hours); once the ledger holds a `plan-task` run,
-no other build is stopped. Also let through, with the reason: a repo with submodules (Cratekeeper
-Player; `--repo` can check them out since 12-30, but no real Player build has passed there yet: the
-replay is `~/Library/Caches/agent-smith-h2h/2026-12-30/player-task/`), a used-up GLM window,
-SoundCheck work. When that build
+no other build is stopped. Also let through, with the reason: a used-up GLM window, SoundCheck
+work. When that build
 is done, report to Josh; he decides whether it becomes the default. Log: `data/nudges.jsonl`, hook
 `plan-task`.
 

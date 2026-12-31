@@ -35,8 +35,8 @@ builds all went to Haiku subagents. So plan_task_dispatch() recognises "You are 
 ..." and that dispatch is DENIED with the GLM command. The bounds, each checked on every call:
   * One build. The trial belongs to the first session refused; once a plan-task run is in the
     ledger, every other session's plan tasks run untouched (trial_owner). No flag to clear.
-  * Not a repo with submodules (Cratekeeper Player) until a real Player build has passed in
-    smith_agent's worktree. Not SoundCheck. Not while the GLM plan is used up.
+  * Not SoundCheck. Not while the GLM plan is used up. (Repos with submodules, Cratekeeper Player,
+    were let through until smith_agent could check them out and one had built there.)
   * [claude] in the description runs it: a task whose code is not in the plan (the replay never
     tried one), or a task that failed on GLM.
 Every refusal and pass is a line in data/nudges.jsonl, hook "plan-task".
@@ -229,17 +229,12 @@ def plan_task(payload, tool_input):
         _log_plan(session, "opt_out", description)
         return None
     repos = _repos_in(prompt)
-    nested = next((r for r in repos if os.path.exists(os.path.join(r, ".gitmodules"))), None)
     owner, ran = trial_owner()
     if (ran or owner) and owner != session:
         action, why = "trial_taken", (
             "the one-build GLM trial for plan tasks belongs to another session, so this one runs on "
             "Claude. If you are carrying on that same build in a new window, keep its tasks on "
             "smith_agent --repo (tag plan-task).")
-    elif nested:
-        action, why = "submodules", (
-            f"{nested} has submodules, and no real build of such a repo has passed on smith_agent "
-            f"--repo yet, so the GLM trial for plan tasks skips it and this runs on Claude.")
     elif _glm_out():
         action, why = "glm_out", ("the GLM Coding Plan window is used up, so this plan task runs on "
                                   "Claude.")
@@ -260,11 +255,13 @@ def plan_task(payload, tool_input):
         f"1. Commit the task before it: --repo starts from HEAD.\n"
         f"2. Write a contract file: front matter between --- lines (model: glm-5.4, backend: openai, "
         f"base_url: zai-coding, tag: plan-task, write_scope: [\"the exact files\"], verify: the "
-        f"task's own test command, max_turns: 60, max_gen_tokens: 12000, num_ctx: 131072), then the "
+        f"task's own test command, max_turns: 60, max_gen_tokens: 12000, num_ctx: 131072; and carry_ignored: "
+        f"[\"path\"] for gitignored files its build needs, for Cratekeeper Player "
+        f"[\"third_party/create-bridge\"]), then the "
         f"task's text word for word, plus: follow the steps in order, do not commit or run git.\n"
         f"3. Run it in the background:\n"
-        f"  heavy run --weight light --name \"plan-task <id> glm\" -- 'SMITH_CMD_TIMEOUT=600 "
-        f"SMITH_VERIFY_TIMEOUT=900 python3 -B ~/.claude/skills/agent-smith/scripts/smith_agent.py "
+        f"  heavy run --weight light --name \"plan-task <id> glm\" -- 'SMITH_CMD_TIMEOUT=1800 "
+        f"SMITH_VERIFY_TIMEOUT=1800 python3 -B ~/.claude/skills/agent-smith/scripts/smith_agent.py "
         f"--repo {repos[0] if repos else '<worktree>'} --contract <file> --settle patch < /dev/null'\n"
         f"4. Read the whole patch, git apply it, run the tests yourself, review, commit. Then "
         f"verdict.py good|bad \"why\" --run-id <id> --tag plan-task --script smith_agent "
