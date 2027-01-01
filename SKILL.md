@@ -1,29 +1,21 @@
 ---
 name: agent-smith
 description: >-
-  Offload bulky or research-heavy text work to the already-paid fleet — z.ai GLM for bulk
-  drafting, Google Gemini (via GEMINI_API_KEY) for --file and --search — then
-  verify and finish with Claude to spare Claude's tokens and context. Trigger PROACTIVELY,
-  even if Gemini isn't named, whenever the heavy part of a task is generating or digesting
-  text: web research on current facts or "what's new/changed in X" with source links;
-  summarizing, digesting, or extracting from one long document OR many files (PDFs,
-  transcripts, interviews, logs, CSVs, contracts) into bullets, tables, quotes, or themes;
-  classifying or transforming many records; drafting a plan, proposal, roadmap, or research
-  write-up; website, landing-page, or marketing copy (blog, FAQ, headlines, first-draft
-  HTML/CSS); config or infrastructure boilerplate as text (wrangler.toml, Worker scaffolds,
-  Dockerfiles, CI YAML, IaC modules); turning one announcement into many platform-specific
-  social or marketing posts; or any mass first-draft code or boilerplate. Trigger for CODE
-  work too: drafting a new module, class, CLI tool, or test suite from a clear spec; porting
-  or translating code; or a multi-step scratch-sandbox build (fix-a-bug, add-a-feature,
-  build-a-small-app) via the bundled smith_agent.py tool loop. Also trigger when the user
-  says "use Gemini" or "agent-smith", mentions the local fleet, asks to save Claude tokens,
-  or asks where tokens go / to audit or reduce Claude token usage. Gemini drafts; Claude scopes,
-  cross-checks, integrates, and delivers. Do NOT use for short/quick/interactive work, small
-  edits, correctness-critical debugging, or security-sensitive tasks — and never for the
-  EXECUTION half of a task: deploying to Cloudflare, posting to a live account, committing or
-  building, or anything needing your credentials, tools, or live repo context. Gemini has no
-  access to your accounts or tools, so those stay on Claude or a script you control. Don't use
-  it to install or configure Gemini itself.
+  Offload bulky or research-heavy text work to the already-paid fleet (z.ai GLM for bulk
+  drafting, Ollama Cloud for web research and page reads), then verify and finish with Claude,
+  to spare Claude's tokens. Trigger PROACTIVELY, even if no backend is named, when the heavy
+  part of a task is generating or digesting text: web research on current facts or "what's new
+  in X" with source links; summarizing or extracting from one long document OR many files (PDFs,
+  transcripts, logs, CSVs, contracts); classifying or transforming many records; drafting a
+  plan, proposal, roadmap or write-up; website or marketing copy, first-draft HTML/CSS; config
+  or infrastructure boilerplate (wrangler.toml, Dockerfiles, CI YAML, IaC); one announcement
+  into many social posts; mass translation. CODE too: drafting a module, class, CLI tool or test
+  suite from a clear spec; porting code; a multi-step scratch-sandbox build via smith_agent.py.
+  Also when the user says "use Gemini" or "agent-smith", mentions the local fleet, asks to save
+  Claude tokens, or asks where tokens go. Do NOT use for short or interactive work, small edits,
+  correctness-critical debugging, security-sensitive tasks, or the EXECUTION half of a task
+  (deploying, posting, committing, building, anything needing credentials or live repo context):
+  those stay on Claude. The fleet drafts; Claude scopes, cross-checks, integrates and delivers.
 ---
 
 > ⚠ **GEMINI IS OUT OF THE RUNNING (Josh 2026-12-24; on 12-23 "tapped out for the month").** Its
